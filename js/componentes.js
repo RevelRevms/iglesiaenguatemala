@@ -91,7 +91,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
   const elegir = (i) => {
     const o = opciones[i]
     if (!o) return
-    if (o.crear) { cerrar(); creando = true; const texto = entrada.value.trim(); crear(texto, (nuevo) => { c.poner(nuevo); alElegir?.(nuevo) }); return }
+    if (o.crear) { cerrar(); creando = true; const texto = entrada.value.trim(); crear(texto, (nuevo) => { const no = prohibido?.(nuevo); if (no) { c.poner(null); c.error(no); return } c.poner(nuevo); alElegir?.(nuevo) }); return }
     if (o.no) return
     cerrar(); c.poner(o.dato); alElegir?.(o.dato)
   }

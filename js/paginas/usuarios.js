@@ -1,11 +1,11 @@
-import { iniciar, h, db, pedir, yo, puedeAlguna, avisar, fechaHora, icono, opcionesParroquia, parametro } from '../nucleo.js'
+import { iniciar, h, db, pedir, yo, puedeAlguna, avisar, fechaHora, icono, opcionesParroquia, parroquiaDeTrabajo, parametro } from '../nucleo.js'
 import { campo, listado, accion, boton, buscarPalabras, formulario, confirmar } from '../componentes.js'
 import { cargarCatalogo, campoClave, formularioUsuario, funcionUsuarios } from '../usuarios.js'
 
 iniciar({ titulo: 'Usuarios', bajada: 'Cada persona ve y edita según su cargo en la Iglesia.', permiso: () => puedeAlguna('usuarios') }, async (cuerpo) => {
   const { cargos } = await cargarCatalogo(), jefe = yo.es_superadmin
   const lista = listado({ titulo: 'Cuentas del sistema', ic: 'users-cog', clasificar: (u) => u.activo ? '' : 'inactivo', filtros: [campo({ id: 'buscar', etiqueta: 'Buscar (nombre o usuario)', tipo: 'search', ancho: 'crece' }),
-    ...(jefe ? [campo({ id: 'parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' } })] : []),
+    ...(jefe ? [campo({ id: 'parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' }, valor: parroquiaDeTrabajo()?.id ?? '' })] : []),
     campo({ id: 'cargo', etiqueta: 'Cargo', tipo: 'select', opciones: { lista: [...(jefe ? [['superadmin', 'Superadministrador']] : []), ...cargos.map((c) => [c.cargo, c.nombre])], primero: 'Todos' } }), campo({ id: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['', 'Todos'], ['si', 'Activos'], ['no', 'Inactivos']] })],
     columnas: [{ titulo: 'Nombre', valor: (u) => h('strong', {}, u.nombre_completo) }, { titulo: 'Usuario', valor: (u) => u.username },
       { titulo: 'Cargo y alcance', valor: (u) => u.es_superadmin ? h('span', { class: 'etiqueta admin' }, 'Superadministrador') : h('div', { class: 'cargos' }, u.asignaciones.map((a) => h('span', {}, h('strong', {}, a.cargo_nombre.split(' / ')[0]), ` · ${a.lugar}`))) },

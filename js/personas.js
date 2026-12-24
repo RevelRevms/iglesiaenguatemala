@@ -1,5 +1,5 @@
 // Feligreses: buscar, registrar al vuelo, ficha completa. Se usa en la pantalla de feligreses y en los libros.
-import { h, db, pedir, yo, puede, puedeAlguna, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, vacio } from './nucleo.js'
+import { h, db, pedir, yo, puede, puedeAqui, parroquiaDeTrabajo, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, vacio } from './nucleo.js'
 import { campo, autocompletar, autocompletarLugar, autocompletarParroquia, pintarFeligres, formulario, ventana, boton, datos, confirmar } from './componentes.js'
 
 // En las sugerencias se muestra la parroquia de origen; si no la tiene, la que registró la ficha
@@ -23,13 +23,13 @@ const SOLO = { M: 'Solo se permiten hombres para este campo', F: 'Solo se permit
 export const campoFeligres = ({ sexo, parroquia, bautizado, ...op }) => autocompletar({
   marcador: 'Escribe nombre, apellido o documento', buscar: buscarFeligreses, pintar: pintarFeligres,
   prohibido: sexo ? (f) => f.sexo !== sexo && SOLO[sexo] : null,
-  crear: puedeAlguna('registrar') ? (texto, listo) => registroRapido({ texto, sexo, que: op.etiqueta, listo, bautizado, aqui: parroquia?.() }) : null, ...op,
+  crear: puedeAqui('registrar') ? (texto, listo) => registroRapido({ texto, sexo, que: op.etiqueta, listo, bautizado, aqui: parroquia?.() }) : null, ...op,
 })
 
-// Parroquia donde se trabaja: fija si solo hay una
+// Se llena con la parroquia de trabajo; fija si solo hay una
 export function campoParroquia({ permiso = 'registrar', etiqueta = 'Parroquia', valor, ...op } = {}) {
   const mias = misParroquias(permiso), c = campo({ id: 'parroquia_id', etiqueta, ic: 'church', tipo: 'select', requerido: true, opciones: { lista: opcionesParroquia(mias), primero: mias.length === 1 ? undefined : 'Seleccione' }, ...op })
-  c.valor = valor ?? (mias.length === 1 ? mias[0].id : '')
+  c.valor = valor ?? (mias.find((p) => p.id === parroquiaDeTrabajo()?.id) || (mias.length === 1 ? mias[0] : null))?.id ?? ''
   if (mias.length === 1) c.bloquear(true)
   return c
 }

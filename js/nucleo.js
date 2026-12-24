@@ -78,6 +78,21 @@ export const opcionesParroquia = (lista) => lista.map((p) => [p.id, p.municipio 
 export const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })
 export const diocesisCorta = (nombre) => (nombre || '').replace(/^(Arquidiócesis|Diócesis|Prelatura|Vicariato Apostólico) de (la )?/i, '')
 export const conDiocesis = (lista, diocesis) => lista.map((x) => ({ ...x, nombre: diocesis.length > 1 ? `${x.nombre} · ${diocesisCorta(diocesis.find((d) => d.id === x.diocesis_id)?.nombre)}` : x.nombre })).sort(porNombre)
+// Parroquia de trabajo: con cuál se está trabajando ahora. null = todas. Solo cambia lo que se propone y se muestra; los permisos no dependen de ella.
+let trabajo = null
+const claveTrabajo = () => `parroquia-de-trabajo:${yo.id}`
+const suya = () => { const c = yo.cargos.find((x) => x.parroquia_id); return c ? yo.parroquias.find((p) => p.id === c.parroquia_id) || null : null }
+export const parroquiasDeTrabajo = () => yo.parroquias.filter((p) => p.activo || p === suya())
+export const puedeCambiarTrabajo = () => parroquiasDeTrabajo().length > (suya() ? 1 : 0)
+export const parroquiaDeTrabajo = () => trabajo
+function leerTrabajo() {
+  let g = null
+  try { g = localStorage.getItem(claveTrabajo()) } catch { /* sin almacenamiento: se usa la suya */ }
+  trabajo = g === 'todas' && puedeCambiarTrabajo() ? null : parroquiasDeTrabajo().find((p) => String(p.id) === g) || suya()
+}
+export function trabajarEn(id) { try { localStorage.setItem(claveTrabajo(), id ?? 'todas') } catch { /* sin almacenamiento no se recuerda */ } location.reload() }
+// ¿Puede hacer esto en la parroquia de trabajo? Con todas a la vista, basta que pueda en alguna
+export const puedeAqui = (permiso) => trabajo ? puede(permiso, trabajo.id) : puedeAlguna(permiso)
 export const misParroquias = (permiso) => yo.parroquias.filter((p) => p.activo && yo.puede[permiso].includes(p.id))
 export const vacio = (v) => v === null || v === undefined || v === ''
 
@@ -128,8 +143,7 @@ const SECCIONES = [
   ['clerigos.html', 'user-tie', 'Clérigos', () => true], ['parroquias.html', 'church', 'Parroquias', () => true], ['diocesis.html', 'sitemap', 'Diócesis y decanatos', () => true],
   ['usuarios.html', 'users-cog', 'Usuarios', () => puedeAlguna('usuarios')], ['auditoria.html', 'clipboard-list', 'Auditoría', () => yo.es_superadmin || puedeAlguna('auditoria')], ['cuenta.html', 'user-circle', 'Mi cuenta', () => true],
 ]
-export const parroquiaPrincipal = () => { const c = yo.cargos.find((x) => x.parroquia_id); return c ? yo.parroquias.find((p) => p.id === c.parroquia_id) : null }
-export const tituloSistema = () => parroquiaPrincipal()?.nombre || yo.cargos[0]?.lugar || 'Iglesia Católica en Guatemala'
+export const tituloSistema = () => trabajo?.nombre || yo.cargos.find((c) => !c.parroquia_id)?.lugar || (yo.cargos.length ? 'Mis parroquias' : 'Iglesia Católica en Guatemala')
 export const cargoTexto = () => yo.es_superadmin ? 'Superadministrador' : yo.cargos.map((c) => c.nombre.split(' / ')[0] + (yo.cargos.length > 1 ? ` · ${c.lugar}` : '')).join(' — ')
 
 function encabezado(actual) {
@@ -153,10 +167,12 @@ function encabezado(actual) {
     if (e.key === 'Escape') menu(false)
     if (e.key === 'Tab') { const f = [boton, ...nav.querySelectorAll('a,button')], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus() }
   })
-  return [h('header', {}, h('div', { class: 'header-content' }, h('a', { href: 'dashboard.html', class: 'logo' }, icono('church'), h('span', {}, tituloSistema())), boton, nav)), fondo]
+  const donde = trabajo ? trabajo.municipio || 'Parroquia de trabajo' : 'Todas las parroquias'
+  const cambiar = puedeCambiarTrabajo() ? h('button', { type: 'button', class: 'cambiar-parroquia', 'aria-haspopup': 'dialog', 'aria-label': `Trabajas en: ${trabajo ? tituloSistema() : 'todas las parroquias'}. Cambiar de parroquia`, onclick: () => import('./trabajo.js').then((m) => m.elegirParroquia()) }, icono(trabajo ? 'map-marker-alt' : 'layer-group'), h('span', {}, donde), h('strong', {}, 'Cambiar'), icono('chevron-down')) : null
+  return [h('header', {}, h('div', { class: 'header-content' }, h('div', { class: 'marca' }, h('a', { href: 'dashboard.html', class: 'logo' }, icono('church'), h('span', {}, tituloSistema())), cambiar), boton, nav)), fondo]
 }
 function pie() {
-  const p = parroquiaPrincipal(), redes = Object.entries(p?.redes || {}).filter(([, v]) => /^https:\/\//.test(v))
+  const p = trabajo, redes = Object.entries(p?.redes || {}).filter(([, v]) => /^https:\/\//.test(v))
   const IC = { facebook: 'facebook-f', instagram: 'instagram', x: 'x-twitter', youtube: 'youtube', tiktok: 'tiktok' }
   const fuera = (url, texto) => h('a', { href: url, target: '_blank', rel: 'noopener' }, texto)
   return h('footer', { class: 'show' },
@@ -179,6 +195,7 @@ export async function iniciar({ titulo, bajada, permiso, accion }, construir) {
     return
   }
   if (!yo) return salir('vencida')
+  leerTrabajo()
   if (yo.debe_cambiar_clave && actual !== 'cuenta.html') { location.replace('cuenta.html'); return }
   if (permiso && !permiso()) { location.replace('dashboard.html'); return }
   document.title = `${titulo} · ${tituloSistema()}`

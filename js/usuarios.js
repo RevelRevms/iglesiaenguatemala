@@ -1,7 +1,7 @@
 // Cuentas y cargos. Se usa en Usuarios y en Parroquias ("Quién administra y supervisa").
 // El superadministrador da cualquier cargo; el administrador de una parroquia, solo los de la suya.
 // Estas reglas también están en la base de datos: aquí solo se muestran las opciones que servirán.
-import { h, db, pedir, yo, avisar, icono, Fallo, sinTildes, opcionesParroquia, conDiocesis } from './nucleo.js'
+import { h, db, pedir, yo, avisar, icono, Fallo, sinTildes, opcionesParroquia, conDiocesis, parroquiaDeTrabajo } from './nucleo.js'
 import { campo, accion, boton, buscarPalabras, formulario, ventana, autocompletar } from './componentes.js'
 
 export async function funcionUsuarios(cuerpo) {
@@ -32,7 +32,7 @@ export async function formularioUsuario({ u, sumar, habilita, alGuardar }) {
   const agregar = (a = {}) => {
     const cargo = h('select', { 'aria-label': 'Cargo' }, h('option', { value: '' }, 'Elige el cargo'), cargos.map((c) => h('option', { value: c.cargo }, c.nombre))), lugar = h('select', { 'aria-label': 'Lugar' }), nota = h('p', { class: 'campo-ayuda' })
     // Un cargo en una parroquia inhabilitada no está en la lista, pero se conserva
-    const llenar = (v) => { const c = cargos.find((x) => x.cargo === cargo.value), de = c ? lugares[c.ambito] : [], L = v && a.lugar && !de.some((l) => l.id === v) ? [...de, { id: v, nombre: a.lugar }] : de; lugar.disabled = !c; lugar.replaceChildren(h('option', { value: '' }, c ? `Elige: ${ROTULO[c.ambito].toLowerCase()}` : '—'), ...L.map((l) => h('option', { value: l.id }, l.nombre))); lugar.value = v ?? (L.length === 1 ? L[0].id : ''); nota.textContent = c?.descripcion || '' }
+    const llenar = (v) => { const c = cargos.find((x) => x.cargo === cargo.value), de = c ? lugares[c.ambito] : [], L = v && a.lugar && !de.some((l) => l.id === v) ? [...de, { id: v, nombre: a.lugar }] : de; lugar.disabled = !c; lugar.replaceChildren(h('option', { value: '' }, c ? `Elige: ${ROTULO[c.ambito].toLowerCase()}` : '—'), ...L.map((l) => h('option', { value: l.id }, l.nombre))); const t = parroquiaDeTrabajo()?.id; lugar.value = v ?? (c?.ambito === 'parroquia' && L.some((l) => l.id === t) ? t : L.length === 1 ? L[0].id : ''); nota.textContent = c?.descripcion || '' }
     const fijo = !!habilita && a.cargo === 'admin_parroquia' && a.lugar_id === habilita.id
     cargo.value = a.cargo || ''; llenar(a.lugar_id); if (fijo) cargo.disabled = lugar.disabled = true; cargo.addEventListener('change', () => llenar())
     const it = { cargo, lugar }, fila = h('div', { class: 'fila-cargo' }, cargo, lugar, fijo ? h('span') : accion('Quitar cargo', 'times', () => { items.splice(items.indexOf(it), 1); fila.remove() }), nota); items.push(it); filas.insertBefore(fila, mas)

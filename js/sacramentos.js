@@ -1,5 +1,5 @@
 // Los tres libros (bautismos, confirmaciones y matrimonios) comparten esta lógica
-import { h, db, pedir, yo, puede, puedeAlguna, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, parametro, CARGOS_CLERO, REGIMEN, fechaHora } from './nucleo.js'
+import { h, db, pedir, yo, puede, puedeAlguna, puedeAqui, parroquiaDeTrabajo, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, parametro, CARGOS_CLERO, REGIMEN, fechaHora } from './nucleo.js'
 import { campo, listado, accion, formulario, ventana, boton, datos, confirmar, buscarPalabras, autocompletarClerigo } from './componentes.js'
 import { campoFeligres, campoParroquia } from './personas.js'
 import { pedirConstancia } from './constancia.js'
@@ -16,7 +16,8 @@ const FIN = { viudez: 'Viudez', nulidad: 'Nulidad', disolucion: 'Disolución' }
 export async function pantallaLibro(tipo, cuerpo) {
   const L = LIBROS[tipo], clerigos = await pedir(db.from('clerigos').select('id,nombres,apellidos').order('apellidos'))
   const filtros = [campo({ id: 'buscar', etiqueta: 'Buscar (nombre, libro, partida)', tipo: 'search', marcador: 'Ej. Juan Pérez', ancho: 'crece' }), campo({ id: 'desde', etiqueta: 'Fecha desde', tipo: 'date' }), campo({ id: 'hasta', etiqueta: 'Fecha hasta', tipo: 'date' })]
-  if (yo.parroquias.length > 1) filtros.push(campo({ id: 'parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' } }))
+  const enParroquia = yo.parroquias.length > 1 ? campo({ id: 'parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' }, valor: parroquiaDeTrabajo()?.id ?? '' }) : null
+  if (enParroquia) filtros.push(enParroquia)
   filtros.push(campo({ id: 'celebrante', etiqueta: 'Celebrante', tipo: 'select', opciones: { lista: clerigos.map((c) => [c.id, `${c.nombres} ${c.apellidos}`]), primero: 'Todos' } }),
     campo({ id: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['', 'Vigentes'], ['anulados', 'Anulados']] }))
   const columnas = [{ titulo: 'Fecha', valor: (x) => fecha(x.fecha), clase: 'corta' },
@@ -26,16 +27,16 @@ export async function pantallaLibro(tipo, cuerpo) {
       !x.anulado_en && puede('registrar', x.parroquia_id) ? accion('Editar', 'edit', () => formularioLibro(tipo, x.id, lista.cargar)) : null,
       !x.anulado_en && puede('constancia', x.parroquia_id) ? accion('Generar constancia', 'file-pdf', () => pedirConstancia(tipo, x)) : null,
       !x.anulado_en && puede('anular', x.parroquia_id) ? accion('Anular', 'ban', () => anular(tipo, x, lista.cargar), 'peligro') : null) }]
-  const lista = listado({ titulo: L.libro, ic: L.ic, filtros, columnas, vacioTexto: L.vacio, clasificar: (x) => x.anulado_en ? 'anulado' : '', consulta: (f, a, b) => {
+  const lista = listado({ titulo: L.libro, ic: L.ic, filtros, alLimpiar: () => { if (enParroquia) enParroquia.valor = parroquiaDeTrabajo()?.id ?? '' }, columnas, vacioTexto: L.vacio, clasificar: (x) => x.anulado_en ? 'anulado' : '', consulta: (f, a, b) => {
     let q = db.from('v_' + L.tabla).select('*', { count: 'exact' })
     q = f.estado ? q.not('anulado_en', 'is', null) : q.is('anulado_en', null)
     if (f.desde) q = q.gte('fecha', f.desde); if (f.hasta) q = q.lte('fecha', f.hasta)
     if (f.parroquia) q = q.eq('parroquia_id', f.parroquia); if (f.celebrante) q = q.eq('celebrante_id', f.celebrante)
     return pedir(buscarPalabras(q, f.buscar).order('fecha', { ascending: false }).order('id', { ascending: false }).range(a, b))
   } })
-  cuerpo.append(h('div', { class: 'barra-acciones' }, puedeAlguna('registrar') ? boton(L.nuevo, { ic: 'plus', alPulsar: () => formularioLibro(tipo, null, lista.cargar) }) : h('p', { class: 'nota-parroquia important-note' }, icono('eye'), ' Tu cargo permite consultar estos registros, no modificarlos.')), lista.nodo)
+  cuerpo.append(h('div', { class: 'barra-acciones' }, puedeAqui('registrar') ? boton(L.nuevo, { ic: 'plus', alPulsar: () => formularioLibro(tipo, null, lista.cargar) }) : h('p', { class: 'nota-parroquia important-note' }, icono('eye'), puedeAlguna('registrar') ? ` En ${parroquiaDeTrabajo().nombre} solo consultas. Para registrar, cambia de parroquia arriba.` : ' Tu cargo permite consultar estos registros, no modificarlos.')), lista.nodo)
   await lista.cargar(1)
-  if (parametro('action') === 'nuevo' && puedeAlguna('registrar')) { history.replaceState(null, '', location.pathname); formularioLibro(tipo, null, lista.cargar) }
+  if (parametro('action') === 'nuevo' && puedeAqui('registrar')) { history.replaceState(null, '', location.pathname); formularioLibro(tipo, null, lista.cargar) }
   if (parametro('ver')) { const id = parametro('ver'); history.replaceState(null, '', location.pathname); ver(tipo, id, lista.cargar) }
 }
 
@@ -68,16 +69,22 @@ async function formularioLibro(tipo, id, alGuardar) {
   if (tipo === 'boda') {
     const fijo = (i, etiqueta, ic) => campo({ id: i, etiqueta, ic, bloqueado: true, valor: x[i.replace('_id', '_nombre')], marcador: 'Se llena con la ficha' })
     const de = {}
+    // Los esposos y sus padres no pueden ser testigos: se avisa al elegirlos, en cualquier orden
+    const familia = id ? { esposo: [x.esposo_id, x.padre_esposo_id, x.madre_esposo_id], esposa: [x.esposa_id, x.padre_esposa_id, x.madre_esposa_id] } : {}, testigos = []
+    const SON = { esposo: ['el esposo', 'el padre del esposo', 'la madre del esposo'], esposa: ['la esposa', 'el padre de la esposa', 'la madre de la esposa'] }
+    const parentesco = (q) => { for (const [quien, ids] of Object.entries(familia)) { const i = ids.indexOf(q); if (i >= 0) return SON[quien][i] } return '' }
+    const revisarTestigos = () => testigos.forEach((t) => { const es = t.valor && parentesco(t.valor); if (es) { const n = t.datos.nombre_completo; t.poner(null); t.error(`${n} es ${es} y no puede ser testigo.`) } })
     const contrayente = (quien, sexo, etiqueta) => {
       const padre = fijo(`padre_${quien}_id`, `Padre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'male'), madre = fijo(`madre_${quien}_id`, `Madre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'female')
       de[quien] = [padre, madre]
       const c = campoPersona({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, bautizado: true, requerido: true, alElegir: async (f) => {
-        padre.valor = madre.valor = ''; padre.ayuda(''); c.ayuda('')
+        padre.valor = madre.valor = ''; padre.ayuda(''); c.ayuda(''); familia[quien] = f ? [f.id] : []
         if (!f) return
-        const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_nombre,padre_nombre,padre_documento,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
+        const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_nombre,padre_id,padre_nombre,padre_documento,madre_id,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
         if (c.valor !== f.id) return
         const casado = s.bodas.find((b) => !b.fin_vinculo && b.id !== Number(id))
         if (casado) { c.poner(null); c.error(`${f.nombre_completo} ya tiene un matrimonio registrado en ${casado.parroquia} el ${fecha(casado.fecha)}. No puede volver a casarse mientras ese vínculo siga vigente.`); return }
+        familia[quien] = [f.id, g.padre_id, g.madre_id].map((q) => q ?? -1); revisarTestigos()
         const con = (n, d) => n ? n + (d ? ` - ${d}` : '') : ''
         padre.valor = con(g.padre_nombre, g.padre_documento); madre.valor = con(g.madre_nombre, g.madre_documento)
         if (!g.padre_nombre && !g.madre_nombre) padre.ayuda(puede('registrar', g.parroquia_id) ? 'Su ficha no tiene padres. Agrégalos en Feligreses.' : `Su ficha no tiene padres. La edita ${g.parroquia_nombre}.`)
@@ -87,8 +94,8 @@ async function formularioLibro(tipo, id, alGuardar) {
       return c
     }
     const esposo = contrayente('esposo', 'M', 'Esposo'), esposa = contrayente('esposa', 'F', 'Esposa')
-    const testigo = (n) => { const c = campoPersona({ id: `testigo${n}_id`, etiqueta: `Testigo ${n}`, ic: 'user', requerido: true }); if (id) c.poner({ id: x[`testigo${n}_id`], nombre_completo: x[`testigo${n}_nombre`] }); return c }
-    secciones = [{ titulo: 'Contrayentes', nota: 'Los padres vienen de la ficha de cada uno y no se escriben aquí.', campos: [esposo, esposa, de.esposo[0], de.esposa[0], de.esposo[1], de.esposa[1]] }, { titulo: 'Testigos', campos: [testigo(1), testigo(2)] }, asiento, ministros,
+    const testigo = (n) => { const c = campoPersona({ id: `testigo${n}_id`, etiqueta: `Testigo ${n}`, ic: 'user', requerido: true, prohibido: (f) => parentesco(f.id) ? `Es ${parentesco(f.id)} y no puede ser testigo` : testigos.some((t) => t !== c && t.valor === f.id) ? 'Ya es el otro testigo' : '' }); if (id) c.poner({ id: x[`testigo${n}_id`], nombre_completo: x[`testigo${n}_nombre`] }); testigos.push(c); return c }
+    secciones = [{ titulo: 'Contrayentes', nota: 'Los padres vienen de la ficha de cada uno y no se escriben aquí.', campos: [esposo, esposa, de.esposo[0], de.esposa[0], de.esposo[1], de.esposa[1]] }, { titulo: 'Testigos', nota: 'Dos personas distintas. No pueden ser los esposos ni sus padres.', campos: [testigo(1), testigo(2)] }, asiento, ministros,
       { campos: [T('regimen_matrimonial', 'Régimen matrimonial', 'balance-scale', { tipo: 'select', ancho: 'todo-ancho', opciones: Object.entries(REGIMEN), valor: x.regimen_matrimonial || 'no_indican' }), ...notas.campos] }]
   } else {
     const ficha = h('div', { class: 'todo-ancho ficha-persona', hidden: true })

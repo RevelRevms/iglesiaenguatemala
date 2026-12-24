@@ -1,4 +1,4 @@
-import { iniciar, h, db, pedir, yo, puede, avisar, fecha, fechaLarga, fechaHora, edadEn, icono, opcionesParroquia, REGIMEN } from '../nucleo.js'
+import { iniciar, h, db, pedir, yo, puede, avisar, fecha, fechaLarga, fechaHora, edadEn, icono, opcionesParroquia, parroquiaDeTrabajo, REGIMEN } from '../nucleo.js'
 import { campo, listado, accion, boton, buscarPalabras, descargar, ocupado, confirmar, pestanas } from '../componentes.js'
 import { LIBROS } from '../sacramentos.js'
 import { generarPDF } from '../constancia.js'
@@ -12,13 +12,14 @@ const acostadas = (titulo, filas, color = '#8B5A2B') => grafica(titulo, { type: 
 const cifra = (n, v) => h('div', { class: 'cifra stat-card' }, h('div', { class: 'stat-number' }, v ?? '—'), h('p', {}, n))
 
 async function resumen(caja) {
-  const t = await pedir(db.rpc('tablero', {}))
+  const p = parroquiaDeTrabajo(), t = await pedir(db.rpc('tablero', { p_parroquia: p?.id ?? null }))
+  if (p && yo.parroquias.length > 1) caja.append(h('p', { class: 'nota-parroquia important-note' }, icono('church'), ` Cifras de ${p.nombre}. Para ver todas, cambia de parroquia arriba.`))
   caja.append(h('div', { class: 'cifras impact-stats' }, cifra('Feligreses', t.feligreses), cifra('Bautismos este año', t.anio.bautismo), cifra('Confirmaciones este año', t.anio.confirmacion), cifra('Matrimonios este año', t.anio.boda), cifra('Parroquias a tu alcance', t.parroquias), cifra('Clérigos activos', t.clerigos)),
     t.meses.some((m) => m.bautismo + m.confirmacion + m.boda) ? h('div', { class: 'grid-graficas' }, barras(`Sacramentos por mes (${new Date().getFullYear()})`, MES, [['Bautismos', t.meses.map((m) => m.bautismo), COLOR.bautismo], ['Confirmaciones', t.meses.map((m) => m.confirmacion), COLOR.confirmacion], ['Matrimonios', t.meses.map((m) => m.boda), COLOR.boda]]), t.top.length > 1 ? acostadas('Parroquias con más sacramentos (año actual)', t.top.map((p) => [p.nombre, p.total])) : null) : h('p', { class: 'content-section centrado' }, 'Este año aún no hay sacramentos registrados. Las gráficas aparecerán con el primero.'))
 }
 function reporte(tipo) { return async (caja) => {
   const L = LIBROS[tipo], clerigos = await pedir(db.from('clerigos').select('id,nombres,apellidos').order('apellidos'))
-  const f = [campo({ id: 'p_desde', etiqueta: 'Fecha desde', tipo: 'date' }), campo({ id: 'p_hasta', etiqueta: 'Fecha hasta', tipo: 'date' }), ...(yo.parroquias.length > 1 ? [campo({ id: 'p_parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' } })] : []), campo({ id: 'p_celebrante', etiqueta: 'Celebrante', tipo: 'select', opciones: { lista: clerigos.map((c) => [c.id, `${c.nombres} ${c.apellidos}`]), primero: 'Todos' } }),
+  const f = [campo({ id: 'p_desde', etiqueta: 'Fecha desde', tipo: 'date' }), campo({ id: 'p_hasta', etiqueta: 'Fecha hasta', tipo: 'date' }), ...(yo.parroquias.length > 1 ? [campo({ id: 'p_parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' }, valor: parroquiaDeTrabajo()?.id ?? '' })] : []), campo({ id: 'p_celebrante', etiqueta: 'Celebrante', tipo: 'select', opciones: { lista: clerigos.map((c) => [c.id, `${c.nombres} ${c.apellidos}`]), primero: 'Todos' } }),
     tipo === 'boda' ? campo({ id: 'p_regimen', etiqueta: 'Régimen', tipo: 'select', opciones: { lista: Object.entries(REGIMEN), primero: 'Todos' } }) : campo({ id: 'p_sexo', etiqueta: 'Sexo', tipo: 'select', opciones: { lista: [['M', 'Masculino'], ['F', 'Femenino']], primero: 'Todos' } })]
   const salida = h('div'), csv = boton('Exportar a Excel (CSV)', { ic: 'file-csv', clase: 'secundario', alPulsar: () => exportar() }); csv.disabled = true
   const anios = (x) => x.edad === null ? '—' : tipo === 'boda' ? '' : edadEn(x.fecha_nacimiento, x.fecha)
