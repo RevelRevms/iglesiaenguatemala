@@ -1,5 +1,5 @@
 // Ventanas, formularios, autocompletado y listas
-import { h, icono, avisar, pedir, db, fecha, vacio, Fallo } from './nucleo.js'
+import { h, icono, avisar, pedir, db, fecha, vacio, Fallo, CARGOS_CLERO } from './nucleo.js'
 
 // ---------- Ventanas ----------
 export function ventana({ titulo, ic, ancho = '', contenido, pie, alIntentarCerrar }) {
@@ -93,7 +93,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
     if (!o) return
     if (o.crear) { cerrar(); creando = true; const texto = entrada.value.trim(); crear(texto, (nuevo) => { const no = prohibido?.(nuevo); if (no) { c.poner(null); c.error(no); return } c.poner(nuevo); alElegir?.(nuevo) }); return }
     if (o.no) return
-    cerrar(); c.poner(o.dato); alElegir?.(o.dato)
+    cerrar(); c.poner(o.dato); alElegir?.(o.dato); c.alCambiar?.()
   }
   const resaltar = (i) => {
     const filas = [...lista.querySelectorAll('[role=option]')]
@@ -121,7 +121,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
     try { const r = await buscar(texto); if (t === turno && document.activeElement === entrada) mostrar(r, texto) } catch (e) { if (t === turno) { cerrar(); c.error(e.message) } }
   }
   entrada.addEventListener('input', () => {
-    if (elegido && !libre) { elegido = null; alElegir?.(null) }
+    if (elegido && !libre) { elegido = null; alElegir?.(null); c.alCambiar?.() }
     c.error(); marcar(); clearTimeout(reloj); reloj = setTimeout(consultar, 220)
   })
   // Con algo ya elegido, al entrar se selecciona todo: basta escribir para cambiarlo
@@ -144,7 +144,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
     get valor() { return libre ? entrada.value.trim() || null : elegido?.id ?? null },
     get datos() { return elegido },
     set valor(v) { entrada.value = v ?? ''; marcar() },
-    poner(d) { elegido = d || null; entrada.value = d ? (libre ? d : [].concat(pintar(d))[0]) : ''; c.error(); marcar(); if (!d) alElegir?.(null) },
+    poner(d) { elegido = d || null; entrada.value = d ? (libre ? d : [].concat(pintar(d))[0]) : ''; entrada.scrollLeft = 0; c.error(); marcar(); if (!d) { alElegir?.(null); c.alCambiar?.() } },
     error(m) { error.textContent = m || ''; error.hidden = !m; nodo.classList.toggle('con-error', !!m); entrada.setAttribute('aria-invalid', !!m) },
     ayuda(m) { nota.replaceChildren(...[].concat(m || [])); nota.hidden = !m },
     bloquear(b, motivo) { entrada.disabled = b; nodo.classList.toggle('bloqueado', b); marcar(); if (motivo !== undefined) c.ayuda(b ? motivo : '') },
@@ -165,7 +165,9 @@ export const pintarFeligres = (f) => [f.nombre_completo + (f.documento_identidad
 // Busca en todo el directorio, también las parroquias que aún no usan el sistema
 export const autocompletarParroquia = ({ filtrar = (q) => q, ...op }) => autocompletar({ ic: 'church', marcador: 'Nombre, municipio o colonia', pintar: (p) => [[p.nombre, p.municipio].filter(Boolean).join(', '), [p.departamento, p.direccion].filter(Boolean).join(' · ')],
   buscar: (q) => pedir(filtrar(buscarPalabras(db.from('v_parroquias').select('id,nombre,municipio,departamento,direccion,activo'), q)).order('activo', { ascending: false }).order('nombre').limit(15)), ...op })
-export const autocompletarClerigo = (op) => autocompletar({ marcador: 'Escribe su nombre', pintar: (c) => [c.nombre_completo, c.cargo_texto || ''], ...op })
+// Busca en todo el directorio de clérigos: primero los que ya tienen parroquia en el sistema. Los inactivos solo sirven para filtrar lo ya registrado
+export const autocompletarClerigo = ({ inactivos = false, ...op }) => autocompletar({ ic: 'user-tie', marcador: 'Escribe su nombre', pintar: (c) => [c.nombre_completo, [CARGOS_CLERO[c.cargo], c.parroquia_nombre || c.diocesis_nombre].filter(Boolean).join(' · ')],
+  buscar: (q) => { const todos = db.from('v_clerigos').select('id,nombre_completo,cargo,parroquia_nombre,diocesis_nombre'); return pedir(buscarPalabras(inactivos ? todos : todos.eq('activo', true), q).order('parroquia_actual_id', { nullsFirst: false }).order('apellidos').limit(12)) }, ...op })
 
 // ---------- Formulario en ventana ----------
 export function formulario({ titulo, ic, ancho, secciones, guardar, textoGuardar = 'Guardar', alAbrir }) {
@@ -212,8 +214,8 @@ export function listado({ titulo, ic, filtros = [], columnas, consulta, vacioTex
     } catch (e) { if (t === turno) mensaje(e.message, 'texto-error') } finally { if (t === turno) cuerpo.classList.remove('cargando') }
   }
   let reloj
-  for (const f of filtros) { const evento = f.control.tagName === 'SELECT' || f.control.type === 'date' || f.control.type === 'checkbox' ? 'change' : 'input'; f.control.addEventListener(evento, () => { clearTimeout(reloj); reloj = setTimeout(() => cargar(1), evento === 'input' ? 300 : 0) }) }
-  const limpiar = boton('Limpiar', { ic: 'times', clase: 'secundario', alPulsar: () => { for (const f of filtros) f.valor = f.control.type === 'checkbox' ? false : ''; alLimpiar?.(); cargar(1) } })
+  for (const f of filtros) { if (f.poner) { f.alCambiar = () => { clearTimeout(reloj); reloj = setTimeout(() => cargar(1), 0) }; continue } const evento = f.control.tagName === 'SELECT' || f.control.type === 'date' || f.control.type === 'checkbox' ? 'change' : 'input'; f.control.addEventListener(evento, () => { clearTimeout(reloj); reloj = setTimeout(() => cargar(1), evento === 'input' ? 300 : 0) }) }
+  const limpiar = boton('Limpiar', { ic: 'times', clase: 'secundario', alPulsar: () => { for (const f of filtros) { if (f.poner) f.poner(null); else f.valor = f.control.type === 'checkbox' ? false : '' } clearTimeout(reloj); alLimpiar?.(); cargar(1) } })
   const nodo = h('div', { class: 'listado' }, filtros.length ? h('div', { class: 'content-section filtros' }, filtros.map((f) => f.nodo), h('div', { class: 'filtros-acciones' }, limpiar)) : null,
     h('div', { class: 'schedule-category' }, titulo ? h('h3', {}, icono(ic || 'list'), ` ${titulo}`) : null, h('div', { class: 'tabla-caja' }, h('table', { class: 'tabla schedule-table' }, h('thead', {}, h('tr', {}, columnas.map((c) => h('th', { class: c.clase || '', scope: 'col' }, c.titulo)))), cuerpo)), h('div', { class: 'paginacion' }, ant, info, sig)))
   return { nodo, cargar, filtros: valores }

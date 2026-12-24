@@ -6,11 +6,11 @@ import { LIBROS } from '../sacramentos.js'
 async function primerosPasos(cuerpo) {
   const id = yo.cargos.find((c) => c.cargo === 'admin_parroquia' && yo.parroquias.some((p) => p.id === c.parroquia_id && p.activo) && (parroquiaDeTrabajo()?.id ?? c.parroquia_id) === c.parroquia_id)?.parroquia_id
   if (!id) return
-  const [p, usuarios, clero] = await Promise.all([pedir(db.from('v_parroquias').select('*').eq('id', id).single()), pedir(db.from('v_usuarios').select('id').eq('activo', true).neq('id', yo.id).contains('asignaciones', JSON.stringify([{ ambito: 'parroquia', lugar_id: id }])).limit(1)), pedir(db.from('clerigos').select('id').eq('activo', true).eq('parroquia_actual_id', id).limit(1))])
+  const [p, usuarios] = await Promise.all([pedir(db.from('v_parroquias').select('*').eq('id', id).single()), pedir(db.from('v_usuarios').select('id').eq('activo', true).neq('id', yo.id).contains('asignaciones', JSON.stringify([{ ambito: 'parroquia', lugar_id: id }])).limit(1))])
   const faltan = [['dirección', p.direccion], ['teléfono', p.telefono], ['santo patrono', p.santo_patrono], ['imagen', p.tiene_imagen]].filter((x) => !x[1]).map((x) => x[0])
   const pasos = [
     [!faltan.length, 'Completa los datos de tu parroquia', `Falta: ${faltan.join(', ')}. Salen en las constancias.`, `parroquias.html?editar=${id}`, 'Completar'],
-    [!!p.parroco_actual_id, 'Indica quién es el párroco', clero.length ? 'Elígelo como “Párroco actual” en los datos de tu parroquia. Firma los libros y las constancias.' : 'Agrégalo en Clérigos con tu parroquia y después elígelo en los datos de tu parroquia. Firma los libros y las constancias.', clero.length ? `parroquias.html?editar=${id}` : 'clerigos.html?action=nuevo', clero.length ? 'Elegir' : 'Agregar'],
+    [!!p.parroco_actual_id, 'Indica quién es el párroco', ['Búscalo en “Párroco actual”, en los datos de tu parroquia. Firma los libros y las constancias. Si no aparece, ', h('a', { href: 'clerigos.html?action=nuevo' }, 'agrégalo en Clérigos'), '.'], `parroquias.html?editar=${id}`, 'Elegir'],
     [!!usuarios.length, 'Crea los usuarios de tu parroquia', 'El párroco, la secretaria y quien registre o consulte.', 'usuarios.html?action=nuevo', 'Crear']]
   if (pasos.every((x) => x[0])) return
   cuerpo.querySelector('.numeros').before(h('section', { class: 'content-section' }, h('h2', {}, 'Primeros pasos'), h('ul', { class: 'supervision' }, pasos.map(([listo, titulo, texto, url, hacer]) =>

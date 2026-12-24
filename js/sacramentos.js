@@ -9,16 +9,15 @@ export const LIBROS = {
   confirmacion: { tabla: 'confirmaciones', fecha: 'fecha_confirmacion', hora: 'hora_confirmacion', libro: 'Libro de confirmaciones', nombre: 'Confirmación', nuevo: 'Nueva confirmación', persona: 'Confirmado(a)', ic: 'dove', vacio: 'No hay confirmaciones registradas' },
   boda: { tabla: 'bodas', fecha: 'fecha_boda', hora: 'hora_boda', libro: 'Libro de matrimonios', nombre: 'Matrimonio', nuevo: 'Nuevo matrimonio', persona: 'Contrayentes', ic: 'ring', vacio: 'No hay matrimonios registrados' },
 }
-const buscarClerigos = async (q) => (await pedir(buscarPalabras(db.from('v_clerigos').select('id,nombre_completo,cargo,activo').eq('activo', true), q).order('apellidos').limit(12))).map((c) => ({ ...c, cargo_texto: CARGOS_CLERO[c.cargo] }))
 const partida = (x) => `${x.libro_numero} / ${x.folio_numero} / ${x.partida_numero}`
 const FIN = { viudez: 'Viudez', nulidad: 'Nulidad', disolucion: 'Disolución' }
 
 export async function pantallaLibro(tipo, cuerpo) {
-  const L = LIBROS[tipo], clerigos = await pedir(db.from('clerigos').select('id,nombres,apellidos').order('apellidos'))
+  const L = LIBROS[tipo]
   const filtros = [campo({ id: 'buscar', etiqueta: 'Buscar (nombre, libro, partida)', tipo: 'search', marcador: 'Ej. Juan Pérez', ancho: 'crece' }), campo({ id: 'desde', etiqueta: 'Fecha desde', tipo: 'date' }), campo({ id: 'hasta', etiqueta: 'Fecha hasta', tipo: 'date' })]
   const enParroquia = yo.parroquias.length > 1 ? campo({ id: 'parroquia', etiqueta: 'Parroquia', tipo: 'select', opciones: { lista: opcionesParroquia(yo.parroquias), primero: 'Todas' }, valor: parroquiaDeTrabajo()?.id ?? '' }) : null
   if (enParroquia) filtros.push(enParroquia)
-  filtros.push(campo({ id: 'celebrante', etiqueta: 'Celebrante', tipo: 'select', opciones: { lista: clerigos.map((c) => [c.id, `${c.nombres} ${c.apellidos}`]), primero: 'Todos' } }),
+  filtros.push(autocompletarClerigo({ id: 'celebrante', etiqueta: 'Celebrante', ic: null, marcador: 'Todos', inactivos: true }),
     campo({ id: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['', 'Vigentes'], ['anulados', 'Anulados']] }))
   const columnas = [{ titulo: 'Fecha', valor: (x) => fecha(x.fecha), clase: 'corta' },
     ...(tipo === 'boda' ? [{ titulo: 'Esposo', valor: (x) => h('strong', {}, x.esposo_nombre) }, { titulo: 'Esposa', valor: (x) => h('strong', {}, x.esposa_nombre) }] : [{ titulo: L.persona, valor: (x) => h('strong', {}, x.feligres_nombre) }]),
@@ -45,7 +44,7 @@ async function formularioLibro(tipo, id, alGuardar) {
   const L = LIBROS[tipo], x = id ? await pedir(db.from('v_' + L.tabla).select().eq('id', id).single()) : {}
   const T = (i, etiqueta, ic, mas = {}) => campo({ id: i, etiqueta, ic, valor: x[i], ...mas })
   // Celebrante y párroco se llenan solos con el párroco de la parroquia elegida (se pueden cambiar)
-  const celebrante = autocompletarClerigo({ id: 'celebrante_id', etiqueta: 'Celebrante', ic: 'user-tie', requerido: true, buscar: buscarClerigos }), parroco = autocompletarClerigo({ id: 'parroco_cargo_id', etiqueta: 'Párroco que firma', ic: 'signature', requerido: true, buscar: buscarClerigos })
+  const celebrante = autocompletarClerigo({ id: 'celebrante_id', etiqueta: 'Celebrante', requerido: true }), parroco = autocompletarClerigo({ id: 'parroco_cargo_id', etiqueta: 'Párroco que firma', ic: 'signature', requerido: true })
   if (id) { celebrante.poner({ id: x.celebrante_id, nombre_completo: x.celebrante_nombre }); parroco.poner({ id: x.parroco_cargo_id, nombre_completo: x.parroco_nombre }) }
   const parroquia = campoParroquia({ valor: x.parroquia_id })
   const campoPersona = (op) => campoFeligres({ parroquia: () => parroquia.valor, ...op })

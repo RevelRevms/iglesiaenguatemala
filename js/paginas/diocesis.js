@@ -1,8 +1,7 @@
-import { iniciar, h, db, pedir, yo, avisar, hoy, CARGOS_CLERO } from '../nucleo.js'
-import { campo, listado, accion, boton, formulario, confirmar, autocompletarClerigo, buscarPalabras, pestanas } from '../componentes.js'
+import { iniciar, h, db, pedir, yo, avisar, hoy } from '../nucleo.js'
+import { campo, listado, accion, boton, formulario, confirmar, autocompletarClerigo, pestanas } from '../componentes.js'
 
 const TIPOS = [['diocesis', 'Diócesis'], ['archidiocesis', 'Arquidiócesis'], ['vicariato_apostolico', 'Vicariato apostólico'], ['prelatura', 'Prelatura'], ['administracion_apostolica', 'Administración apostólica']]
-const buscar = async (q) => (await pedir(buscarPalabras(db.from('v_clerigos').select('id,nombre_completo,cargo').eq('activo', true), q).limit(12))).map((c) => ({ ...c, cargo_texto: CARGOS_CLERO[c.cargo] }))
 iniciar({ titulo: 'Diócesis y decanatos', bajada: 'La jerarquía define qué parroquias ve cada obispo, vicario episcopal y decano.' }, async (cuerpo) => {
   const todas = await pedir(db.from('diocesis').select('id,nombre').order('nombre'))
   const seccion = (tabla, unTitulo, campoClerigo, rotuloClerigo, columnas, camposDe) => (caja) => {
@@ -11,7 +10,7 @@ iniciar({ titulo: 'Diócesis y decanatos', bajada: 'La jerarquía define qué pa
     const lista = listado({ filtros, clasificar: (x) => x.activo ? '' : 'inactivo', columnas: [{ titulo: 'Nombre', valor: (x) => h('strong', {}, x.nombre) }, ...columnas, { titulo: rotuloClerigo, valor: (x) => x[campoClerigo.nombre] || 'Sin asignar' }, { titulo: 'Parroquias habilitadas', valor: (x) => x.habilitadas === undefined ? String(x.parroquias) : `${x.habilitadas} de ${x.parroquias}`, clase: 'corta' },
       { titulo: 'Acciones', clase: 'acciones', valor: (x) => h('div', { class: 'grupo-acciones' }, edita(x) ? accion('Editar', 'edit', () => editar(x)) : null, yo.es_superadmin ? accion('Eliminar', 'trash', () => eliminar(x), 'peligro') : null) }], consulta: (f, a, b) => { let q = db.from('v_' + tabla).select('*', { count: 'exact' }); if (f.diocesis) q = q.eq('diocesis_id', f.diocesis); return pedir((tabla === 'diocesis' ? q.order('nombre') : q.order('diocesis_nombre').order('id')).range(a, b)) } })
     async function editar(x = {}) {
-      const c = autocompletarClerigo({ id: campoClerigo.id, etiqueta: rotuloClerigo, ic: 'user-tie', buscar }); if (x[campoClerigo.id]) c.poner({ id: x[campoClerigo.id], nombre_completo: x[campoClerigo.nombre] })
+      const c = autocompletarClerigo({ id: campoClerigo.id, etiqueta: rotuloClerigo }); if (x[campoClerigo.id]) c.poner({ id: x[campoClerigo.id], nombre_completo: x[campoClerigo.nombre] })
       const T = (i, etiqueta, ic, mas = {}) => campo({ id: i, etiqueta, ic, valor: x[i], ...mas })
       formulario({ titulo: `${x.id ? 'Editar' : 'Agregar'} ${unTitulo}`, ic: 'sitemap', ancho: 'media', secciones: [{ campos: [T('nombre', 'Nombre', 'church', { requerido: true, max: 200, ancho: 'todo-ancho' }), ...await camposDe(T, x), c, T('activo', 'Activo', null, { tipo: 'casilla', valor: x.id ? x.activo : true }), T('observaciones', 'Observaciones', 'comment', { tipo: 'area', ancho: 'todo-ancho' })] }],
         guardar: async (v) => { if (x.id) await pedir(db.from(tabla).update(v).eq('id', x.id).select('id').single()); else await pedir(db.from(tabla).insert(v)); avisar('Guardado'); lista.cargar() } })

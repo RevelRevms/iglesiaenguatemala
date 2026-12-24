@@ -61,6 +61,8 @@ button.nav-link { background: none; border-width: 0; font: inherit; font-weight:
 .filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding: 1.5rem 2rem; }
 .filtros .form-group { margin: 0; flex: 1 1 8rem; min-width: 7.5rem; }
 .filtros .crece { flex: 3 1 13rem; }
+.filtros .ac { flex: 2 1 12rem; }
+.filtros .ac-lista { min-width: min(20rem, 78vw); }
 .filtros input, .filtros select { height: 50px; }
 .filtros .btn { min-height: 50px; }
 .filtros-acciones { display: flex; gap: 0.6rem; flex-wrap: wrap; }
@@ -241,7 +243,7 @@ html.con-ventana { overflow: hidden; }
   .quick-access { padding: 1.25rem 1rem; }
   .filtros { padding: 1rem; }
   .filtros .form-group { flex: 1 1 calc(50% - 0.5rem); min-width: 0; }
-  .filtros .crece { flex-basis: 100%; }
+  .filtros .crece, .filtros .ac { flex-basis: 100%; }
   .form-group input, .form-group select, .form-group textarea { font-size: 16px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .fila-cargo { grid-template-columns: 1fr auto; }
