@@ -79,7 +79,7 @@ export function campo({ id, etiqueta, ic, tipo = 'text', requerido = false, opci
 // así nunca se guarda a otra persona de la que se ve escrita.
 export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '', marcador, buscar, pintar, prohibido, crear, alElegir, bloqueado = false, libre = false, ayuda, minimo = 2 }) {
   const n = `a${++contador}_${id}`
-  let elegido = null, opciones = [], activo = -1, turno = 0, reloj, abierto = false, crearTexto = null
+  let elegido = null, opciones = [], activo = -1, turno = 0, reloj, abierto = false, creando = false
   const lista = h('ul', { class: 'ac-lista', id: n + 'l', role: 'listbox', hidden: true })
   const entrada = h('input', { id: n, name: id, type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, maxLength: 200, placeholder: marcador || '', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': n + 'l', 'aria-describedby': `${n}e ${n}a` })
   const error = h('p', { class: 'campo-error', id: n + 'e', hidden: true }), nota = h('p', { class: 'campo-ayuda', id: n + 'a', hidden: !ayuda }, ayuda || '')
@@ -91,7 +91,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
   const elegir = (i) => {
     const o = opciones[i]
     if (!o) return
-    if (o.crear) { cerrar(); const texto = entrada.value.trim(); crear(texto, (nuevo) => { c.poner(nuevo); alElegir?.(nuevo) }); return }
+    if (o.crear) { cerrar(); creando = true; const texto = entrada.value.trim(); crear(texto, (nuevo) => { c.poner(nuevo); alElegir?.(nuevo) }); return }
     if (o.no) return
     cerrar(); c.poner(o.dato); alElegir?.(o.dato)
   }
@@ -124,6 +124,10 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
     if (elegido && !libre) { elegido = null; alElegir?.(null) }
     c.error(); marcar(); clearTimeout(reloj); reloj = setTimeout(consultar, 220)
   })
+  // Con algo ya elegido, al entrar se selecciona todo: basta escribir para cambiarlo
+  let recien = false
+  entrada.addEventListener('focus', () => { if (elegido && !libre) { recien = true; entrada.select() } })
+  entrada.addEventListener('click', () => { if (recien) entrada.select(); recien = false })
   entrada.addEventListener('focus', () => { if (!elegido && entrada.value.trim().length >= minimo) consultar() })
   entrada.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -134,7 +138,7 @@ export function autocompletar({ id, etiqueta, ic, requerido = false, ancho = '',
     } else if (e.key === 'Enter' && abierto) { e.preventDefault(); if (activo >= 0) elegir(activo); else if (opciones[0] && !opciones[0].crear && !libre) elegir(0) }
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() } else if (e.key === 'Tab') cerrar()
   })
-  entrada.addEventListener('blur', () => { turno++; clearTimeout(reloj); setTimeout(cerrar, 120); if (!libre && !elegido && entrada.value.trim()) c.error('Elige una opción de la lista') })
+  entrada.addEventListener('blur', () => { turno++; clearTimeout(reloj); setTimeout(cerrar, 120); if (creando) creando = false; else if (!libre && !elegido && entrada.value.trim()) c.error('Elige una opción de la lista') })
   const c = {
     id, nodo, control: entrada, requerido,
     get valor() { return libre ? entrada.value.trim() || null : elegido?.id ?? null },

@@ -47,6 +47,7 @@ async function formularioLibro(tipo, id, alGuardar) {
   const celebrante = autocompletarClerigo({ id: 'celebrante_id', etiqueta: 'Celebrante', ic: 'user-tie', requerido: true, buscar: buscarClerigos }), parroco = autocompletarClerigo({ id: 'parroco_cargo_id', etiqueta: 'Párroco que firma', ic: 'signature', requerido: true, buscar: buscarClerigos })
   if (id) { celebrante.poner({ id: x.celebrante_id, nombre_completo: x.celebrante_nombre }); parroco.poner({ id: x.parroco_cargo_id, nombre_completo: x.parroco_nombre }) }
   const parroquia = campoParroquia({ valor: x.parroquia_id })
+  const campoPersona = (op) => campoFeligres({ parroquia: () => parroquia.valor, ...op })
   const pista = h('div', { class: 'todo-ancho pista-libro important-note', hidden: true })
   const libro = T('libro_numero', 'Libro', 'book', { requerido: true, max: 20 }), folio = T('folio_numero', 'Folio', 'book-open', { requerido: true, max: 20 }), acta = T('partida_numero', 'Partida', 'hashtag', { requerido: true, max: 20 })
   const alElegirParroquia = async () => {
@@ -70,7 +71,7 @@ async function formularioLibro(tipo, id, alGuardar) {
     const contrayente = (quien, sexo, etiqueta) => {
       const padre = fijo(`padre_${quien}_id`, `Padre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'male'), madre = fijo(`madre_${quien}_id`, `Madre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'female')
       de[quien] = [padre, madre]
-      const c = campoFeligres({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, requerido: true, alElegir: async (f) => {
+      const c = campoPersona({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, bautizado: true, requerido: true, alElegir: async (f) => {
         padre.valor = madre.valor = ''; padre.ayuda(''); c.ayuda('')
         if (!f) return
         const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_nombre,padre_nombre,padre_documento,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
@@ -86,13 +87,13 @@ async function formularioLibro(tipo, id, alGuardar) {
       return c
     }
     const esposo = contrayente('esposo', 'M', 'Esposo'), esposa = contrayente('esposa', 'F', 'Esposa')
-    const testigo = (n) => { const c = campoFeligres({ id: `testigo${n}_id`, etiqueta: `Testigo ${n}`, ic: 'user', requerido: true }); if (id) c.poner({ id: x[`testigo${n}_id`], nombre_completo: x[`testigo${n}_nombre`] }); return c }
+    const testigo = (n) => { const c = campoPersona({ id: `testigo${n}_id`, etiqueta: `Testigo ${n}`, ic: 'user', requerido: true }); if (id) c.poner({ id: x[`testigo${n}_id`], nombre_completo: x[`testigo${n}_nombre`] }); return c }
     secciones = [{ titulo: 'Contrayentes', nota: 'Los padres vienen de la ficha de cada uno y no se escriben aquí.', campos: [esposo, esposa, de.esposo[0], de.esposa[0], de.esposo[1], de.esposa[1]] }, { titulo: 'Testigos', campos: [testigo(1), testigo(2)] }, asiento, ministros,
       { campos: [T('regimen_matrimonial', 'Régimen matrimonial', 'balance-scale', { tipo: 'select', ancho: 'todo-ancho', opciones: Object.entries(REGIMEN), valor: x.regimen_matrimonial || 'no_indican' }), ...notas.campos] }]
   } else {
     const ficha = h('div', { class: 'todo-ancho ficha-persona', hidden: true })
     let padres = []
-    const persona = campoFeligres({ id: 'feligres_id', etiqueta: L.persona, ic: 'user', requerido: true, ancho: 'todo-ancho', alElegir: async (f) => {
+    const persona = campoPersona({ id: 'feligres_id', etiqueta: L.persona, ic: 'user', bautizado: tipo === 'confirmacion', requerido: true, ancho: 'todo-ancho', alElegir: async (f) => {
       ficha.hidden = true; padres = []
       if (!f) return
       const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,fecha_nacimiento,padre_id,madre_id,padre_nombre,madre_nombre,parroquia_origen_nombre').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
@@ -105,7 +106,7 @@ async function formularioLibro(tipo, id, alGuardar) {
     } })
     if (id) { persona.poner({ id: x.feligres_id, nombre_completo: x.feligres_nombre, documento_identidad: x.feligres_documento }); persona.bloquear(true, 'La persona del asiento no se cambia. Si es un error, anula el asiento y regístralo de nuevo.')
       ficha.replaceChildren(datos([['Nacimiento', x.feligres_fecha_nacimiento ? fechaLarga(x.feligres_fecha_nacimiento) : 'No se conoce'], ['Padre', x.padre_nombre || 'No registrado'], ['Madre', x.madre_nombre || 'No registrada']])); ficha.hidden = false }
-    const padrino = campoFeligres({ id: 'padrino_id', etiqueta: 'Padrino (opcional)', ic: 'male', sexo: 'M' }), madrina = campoFeligres({ id: 'madrina_id', etiqueta: 'Madrina (opcional)', ic: 'female', sexo: 'F' })
+    const padrino = campoPersona({ id: 'padrino_id', etiqueta: 'Padrino (opcional)', ic: 'male', sexo: 'M' }), madrina = campoPersona({ id: 'madrina_id', etiqueta: 'Madrina (opcional)', ic: 'female', sexo: 'F' })
     if (x.padrino_id) padrino.poner({ id: x.padrino_id, nombre_completo: x.padrino_nombre }); if (x.madrina_id) madrina.poner({ id: x.madrina_id, nombre_completo: x.madrina_nombre })
     secciones = [{ titulo: L.persona, campos: [persona, ficha] }, asiento, ministros, { titulo: 'Padrinos', campos: [padrino, madrina] }, notas]
     revisar = async (v) => [v.padrino_id, v.madrina_id].some((q) => q && padres.includes(q)) ? ['El padre o la madre no puede ser padrino o madrina de su propio hijo (canon 874 §1, 5.º).'] : []
