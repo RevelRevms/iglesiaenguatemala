@@ -1,0 +1,8 @@
+# Nada secreto debe subirse
+.env
+*.dump
+*.backup
+respaldos/
+node_modules/
+Thumbs.db
+.DS_Store
