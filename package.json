@@ -1,0 +1,13 @@
+{
+  "name": "registros-parroquiales",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Registros parroquiales: bautismos, confirmaciones y matrimonios (Supabase)",
+  "type": "module",
+  "scripts": {
+    "dev": "node herramientas/dev.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}
