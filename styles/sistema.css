@@ -267,5 +267,3 @@ html.con-ventana { overflow: hidden; }
 .supervision a.btn { text-decoration: none; }
 .supervision .fa-circle { color: var(--accent-color); }
 .supervision .fa-check-circle { color: var(--success, #2F6B3A); }
-/* Feligreses: marca junto a la parroquia de origen */
-.schedule-table td .etiqueta.junto { margin-left: 0.4rem; }
