@@ -90,7 +90,7 @@ tr.inactivo td:not(.acciones) { color: #8a7763; }
 
 /* ----- Ventanas ----- */
 html.con-ventana { overflow: hidden; }
-.ventana { width: min(880px, calc(100vw - 2rem)); max-height: min(92dvh, 1000px); margin: auto; padding: 0; border: 0; border-radius: var(--border-radius); background: var(--white); color: var(--text-color); box-shadow: 0 20px 60px rgba(40, 22, 8, 0.4); overflow: hidden; }
+.ventana { width: min(880px, calc(100vw - 2rem)); max-height: min(92dvh, 1000px); margin: auto; padding: 0; border: 0; border-radius: var(--border-radius); background: var(--white); color: var(--text-color); box-shadow: 0 20px 60px rgba(40, 22, 8, 0.4); overflow: hidden; overflow: clip; }
 .ventana:focus { outline: none; }
 .ventana[open] { display: flex; flex-direction: column; }
 .ventana.media { width: min(620px, calc(100vw - 2rem)); }
@@ -100,7 +100,8 @@ html.con-ventana { overflow: hidden; }
 .ventana-cabeza h2 { font-size: 1.4rem; color: var(--primary-color); }
 .ventana-cerrar { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--primary-color); font-size: 1.8rem; line-height: 1; cursor: pointer; }
 .ventana-cerrar:hover { background: rgba(255, 255, 255, 0.4); }
-.ventana-cuerpo { padding: 1.75rem 2rem; overflow-y: auto; overscroll-behavior: contain; }
+/* relative: lo oculto (el selector de archivo) se queda en su sitio; si no, al enfocarlo se desplaza la ventana entera y sale en blanco */
+.ventana-cuerpo { position: relative; padding: 1.75rem 2rem; overflow-y: auto; overscroll-behavior: contain; }
 .ventana-cuerpo > p + p { margin-top: 0.6rem; }
 .ventana-cuerpo > .form-group { margin: 1rem 0 0; }
 .ventana-pie { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.7rem; padding: 1rem 2rem; border-top: 2px solid var(--accent-color); background: rgba(245, 241, 232, 0.95); }
@@ -153,6 +154,8 @@ html.con-ventana { overflow: hidden; }
 .muestra-imagen { flex: none; display: grid; place-items: center; width: 110px; height: 140px; border: 2px dashed var(--accent-color); border-radius: var(--border-radius); font-size: 0.85rem; overflow: hidden; }
 .muestra-imagen img { max-width: 100%; max-height: 100%; }
 .campo-imagen .grupo-acciones { margin-top: 0.6rem; }
+.campo-imagen label.btn { cursor: pointer; }
+.campo-imagen label.btn:has(+ input:focus-visible) { outline: 3px solid var(--secondary-color); outline-offset: 2px; }
 
 /* ----- Fichas ----- */
 .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0.75rem 1.5rem; }
