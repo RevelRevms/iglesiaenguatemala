@@ -44,7 +44,7 @@ async function formularioLibro(tipo, id, alGuardar) {
   const L = LIBROS[tipo], x = id ? await pedir(db.from('v_' + L.tabla).select().eq('id', id).single()) : {}
   const T = (i, etiqueta, ic, mas = {}) => campo({ id: i, etiqueta, ic, valor: x[i], ...mas })
   // Celebrante y párroco se llenan solos con el párroco de la parroquia elegida (se pueden cambiar)
-  const celebrante = autocompletarClerigo({ id: 'celebrante_id', etiqueta: 'Celebrante', requerido: true }), parroco = autocompletarClerigo({ id: 'parroco_cargo_id', etiqueta: 'Párroco que firma', ic: 'signature', requerido: true })
+  const celebrante = autocompletarClerigo({ id: 'celebrante_id', etiqueta: 'Celebrante', requerido: true, parroquia: () => parroquia.valor }), parroco = autocompletarClerigo({ id: 'parroco_cargo_id', etiqueta: 'Párroco que firma', ic: 'signature', requerido: true, parroquia: () => parroquia.valor })
   if (id) { celebrante.poner({ id: x.celebrante_id, nombre_completo: x.celebrante_nombre }); parroco.poner({ id: x.parroco_cargo_id, nombre_completo: x.parroco_nombre }) }
   const parroquia = campoParroquia({ valor: x.parroquia_id })
   const campoPersona = (op) => campoFeligres({ parroquia: () => parroquia.valor, ...op })

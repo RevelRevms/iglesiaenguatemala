@@ -1,5 +1,5 @@
 // Ventanas, formularios, autocompletado y listas
-import { h, icono, avisar, pedir, db, fecha, vacio, Fallo, CARGOS_CLERO } from './nucleo.js'
+import { h, icono, avisar, pedir, db, fecha, vacio, Fallo, CARGOS_CLERO, parroquiaDeTrabajo } from './nucleo.js'
 
 // ---------- Ventanas ----------
 export function ventana({ titulo, ic, ancho = '', contenido, pie, alIntentarCerrar }) {
@@ -165,9 +165,14 @@ export const pintarFeligres = (f) => [f.nombre_completo + (f.documento_identidad
 // Busca en todo el directorio, también las parroquias que aún no usan el sistema
 export const autocompletarParroquia = ({ filtrar = (q) => q, ...op }) => autocompletar({ ic: 'church', marcador: 'Nombre, municipio o colonia', pintar: (p) => [[p.nombre, p.municipio].filter(Boolean).join(', '), [p.departamento, p.direccion].filter(Boolean).join(' · ')],
   buscar: (q) => pedir(filtrar(buscarPalabras(db.from('v_parroquias').select('id,nombre,municipio,departamento,direccion,activo'), q)).order('activo', { ascending: false }).order('nombre').limit(15)), ...op })
-// Busca en todo el directorio de clérigos: primero los que ya tienen parroquia en el sistema. Los inactivos solo sirven para filtrar lo ya registrado
-export const autocompletarClerigo = ({ inactivos = false, ...op }) => autocompletar({ ic: 'user-tie', marcador: 'Escribe su nombre', pintar: (c) => [c.nombre_completo, [CARGOS_CLERO[c.cargo], c.parroquia_nombre || c.diocesis_nombre].filter(Boolean).join(' · ')],
-  buscar: (q) => { const todos = db.from('v_clerigos').select('id,nombre_completo,cargo,parroquia_nombre,diocesis_nombre'); return pedir(buscarPalabras(inactivos ? todos : todos.eq('activo', true), q).order('parroquia_actual_id', { nullsFirst: false }).order('apellidos').limit(12)) }, ...op })
+// Busca en todo el directorio de clérigos: primero los de la parroquia, luego los de otras que usan el sistema. Los inactivos solo sirven para filtrar lo ya registrado
+export const autocompletarClerigo = ({ inactivos = false, parroquia = () => parroquiaDeTrabajo()?.id, ...op }) => autocompletar({ ic: 'user-tie', marcador: 'Escribe su nombre', pintar: (c) => [c.nombre_completo, [CARGOS_CLERO[c.cargo], c.parroquia_nombre || c.diocesis_nombre].filter(Boolean).join(' · ')],
+  buscar: async (q) => {
+    const suya = parroquia(), pide = (propios) => { let b = buscarPalabras(db.from('v_clerigos').select('id,nombre_completo,cargo,parroquia_nombre,diocesis_nombre'), q); if (!inactivos) b = b.eq('activo', true); if (propios) b = b.eq('parroquia_actual_id', suya)
+      return pedir(b.order('parroquia_activa', { ascending: false, nullsFirst: false }).order('apellidos').order('nombres').limit(12)) }
+    const [propios, todos] = await Promise.all([suya ? pide(true) : [], pide()])
+    return [...propios, ...todos.filter((c) => !propios.some((x) => x.id === c.id))].slice(0, 12)
+  }, ...op })
 
 // ---------- Formulario en ventana ----------
 export function formulario({ titulo, ic, ancho, secciones, guardar, textoGuardar = 'Guardar', alAbrir }) {
