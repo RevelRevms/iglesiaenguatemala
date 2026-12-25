@@ -86,11 +86,20 @@ export const parroquiasDeTrabajo = () => yo.parroquias.filter((p) => p.activo ||
 export const puedeCambiarTrabajo = () => parroquiasDeTrabajo().length > (suya() ? 1 : 0)
 export const parroquiaDeTrabajo = () => trabajo
 function leerTrabajo() {
-  let g = null
-  try { g = localStorage.getItem(claveTrabajo()) } catch { /* sin almacenamiento: se usa la suya */ }
-  trabajo = g === 'todas' && puedeCambiarTrabajo() ? null : parroquiasDeTrabajo().find((p) => String(p.id) === g) || suya()
+  // Primero lo elegido en esta ventana; luego la parroquia de la app instalada; luego lo último que se usó en este equipo.
+  // Así dos parroquias abiertas en dos ventanas no se cambian una a la otra
+  const guardado = []
+  try { guardado.push(sessionStorage.getItem(claveTrabajo()), sessionStorage.getItem('app'), localStorage.getItem(claveTrabajo())) } catch { /* sin almacenamiento: se usa la suya */ }
+  for (const g of guardado) {
+    if (g === 'todas' && puedeCambiarTrabajo()) { trabajo = null; return }
+    if ((trabajo = parroquiasDeTrabajo().find((p) => String(p.id) === g) || null)) return
+  }
+  trabajo = suya()
 }
-export function trabajarEn(id) { try { localStorage.setItem(claveTrabajo(), id ?? 'todas') } catch { /* sin almacenamiento no se recuerda */ } location.reload() }
+export function trabajarEn(id) { try { for (const a of [sessionStorage, localStorage]) a.setItem(claveTrabajo(), id ?? 'todas') } catch { /* sin almacenamiento no se recuerda */ } location.reload() }
+// Imagen de una parroquia. Se pide una sola vez por página
+const imagenes = {}
+export const imagenDe = (id) => imagenes[id] ??= pedir(db.from('parroquias').select('imagen').eq('id', id).single()).then((x) => x.imagen)
 // ¿Puede hacer esto en la parroquia de trabajo? Con todas a la vista, basta que pueda en alguna
 export const puedeAqui = (permiso) => trabajo ? puede(permiso, trabajo.id) : puedeAlguna(permiso)
 export const misParroquias = (permiso) => yo.parroquias.filter((p) => p.activo && yo.puede[permiso].includes(p.id))
@@ -114,8 +123,16 @@ export async function salir(motivo) {
   if (saliendo) return
   saliendo = true
   try { if (!motivo || motivo === 'inactividad') await db.rpc('registrar_acceso', { p_accion: 'LOGOUT' }); await db.auth.signOut({ scope: 'local' }) } catch { /* sin red: igual se limpia */ }
+  const entrada = direccionEntrada(motivo)
   sessionStorage.clear()
-  location.replace('index.html' + (motivo ? `?${motivo}` : ''))
+  location.replace(entrada)
+}
+// La app instalada de una parroquia vuelve a su propia entrada
+function direccionEntrada(motivo) {
+  let app = null
+  try { app = sessionStorage.getItem('app') } catch { /* sin almacenamiento */ }
+  const q = [app ? `p=${encodeURIComponent(app)}` : '', motivo || ''].filter(Boolean).join('&')
+  return 'index.html' + (q ? `?${q}` : '')
 }
 function vigilarInactividad() {
   let ultimo = Date.now()
@@ -152,7 +169,7 @@ function encabezado(actual) {
   const boton = h('button', { class: 'menu-toggle', id: 'menuToggle', type: 'button', 'aria-label': 'Abrir menú', 'aria-expanded': 'false', 'aria-controls': 'navMenu' }, h('span'), h('span'), h('span'))
   const nav = h('nav', { class: 'nav-menu', id: 'navMenu', 'aria-label': 'Menú principal' },
     h('div', { class: 'menu-usuario' }, h('strong', {}, yo.nombre), h('span', {}, cargoTexto())),
-    h('ul', { class: 'nav-list' }, visibles.map((s) => h('li', {}, enlace(s))), h('li', {}, h('button', { type: 'button', class: 'nav-link', onclick: () => salir() }, icono('sign-out-alt'), ' Salir'))))
+    h('ul', { class: 'nav-list' }, visibles.map((s) => h('li', {}, enlace(s))), h('li', { class: 'solo-instalable' }, h('button', { type: 'button', class: 'nav-link', onclick: () => { menu(false); import('./instalar.js').then((m) => m.instalar()) } }, icono('download'), ' Instalar como app')), h('li', {}, h('button', { type: 'button', class: 'nav-link', onclick: () => salir() }, icono('sign-out-alt'), ' Salir'))))
   const fondo = h('div', { class: 'menu-overlay' })
   const abierto = () => nav.classList.contains('active')
   const menu = (abrir, foco = true) => {
@@ -165,7 +182,7 @@ function encabezado(actual) {
   document.addEventListener('keydown', (e) => {
     if (!abierto()) return
     if (e.key === 'Escape') menu(false)
-    if (e.key === 'Tab') { const f = [boton, ...nav.querySelectorAll('a,button')], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus() }
+    if (e.key === 'Tab') { const f = [boton, ...[...nav.querySelectorAll('a,button')].filter((x) => x.offsetParent)], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus() }
   })
   const donde = trabajo ? trabajo.municipio || 'Parroquia de trabajo' : 'Todas las parroquias'
   const cambiar = puedeCambiarTrabajo() ? h('button', { type: 'button', class: 'cambiar-parroquia', 'aria-haspopup': 'dialog', 'aria-label': `Trabajas en: ${trabajo ? tituloSistema() : 'todas las parroquias'}. Cambiar de parroquia`, onclick: () => import('./trabajo.js').then((m) => m.elegirParroquia()) }, icono(trabajo ? 'map-marker-alt' : 'layer-group'), h('span', {}, donde), h('strong', {}, 'Cambiar'), icono('chevron-down')) : null
@@ -189,7 +206,7 @@ export async function iniciar({ titulo, bajada, permiso, accion }, construir) {
   const main = $('#main'), pagina = location.pathname.split('/').pop() || 'index.html', actual = pagina.endsWith('.html') ? pagina : `${pagina}.html`   // algunos servidores quitan el .html
   if (!configurado) { location.replace('index.html'); return }
   const { data } = await db.auth.getSession()
-  if (!data.session) { location.replace('index.html'); return }
+  if (!data.session) { location.replace(direccionEntrada()); return }
   try { yo = await pedir(db.rpc('mi_sesion')) } catch (e) {
     main.replaceChildren(h('div', { class: 'content-wrapper' }, h('div', { class: 'content-section centrado' }, h('h2', {}, 'No se pudo abrir el sistema'), h('p', {}, e.message), h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Reintentar')))))
     return
@@ -203,6 +220,7 @@ export async function iniciar({ titulo, bajada, permiso, accion }, construir) {
   if (titulo && bajada !== undefined) cuerpo.append(h('div', { class: 'page-header' }, h('h1', {}, titulo), bajada ? h('p', {}, bajada) : null, accion?.()))
   main.replaceChildren(...encabezado(actual), cuerpo, pie())
   vigilarInactividad()
+  import('./instalar.js').then((m) => m.prepararApp(trabajo, actual === 'dashboard.html')).catch(() => { /* sin app instalable; lo demás sigue igual */ })
   try { await construir(cuerpo) } catch (e) { console.error(e); avisar(e.message, 'error') }
 }
 export const parametro = (n) => new URLSearchParams(location.search).get(n)

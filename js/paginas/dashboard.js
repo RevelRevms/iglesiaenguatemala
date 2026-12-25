@@ -1,4 +1,4 @@
-import { iniciar, h, db, pedir, yo, puedeAqui, icono, fecha, cargoTexto, parroquiaDeTrabajo } from '../nucleo.js'
+import { iniciar, h, db, pedir, yo, puedeAqui, icono, fecha, cargoTexto, parroquiaDeTrabajo, imagenDe } from '../nucleo.js'
 import { IMAGEN_PORTADA } from '../config.js'
 import { LIBROS } from '../sacramentos.js'
 
@@ -29,7 +29,7 @@ iniciar({ titulo: 'Inicio' }, async (cuerpo) => {
   // Se ve la imagen de la parroquia de trabajo; con todas a la vista, la general
   const general = () => foto.append(h('img', { src: IMAGEN_PORTADA, alt: '' }))
   if (!p) general()
-  else pedir(db.from('parroquias').select('imagen').eq('id', p.id).single()).then(({ imagen }) => { if (imagen) foto.append(h('img', { src: imagen, alt: '' })); else general() }).catch(general)
+  else imagenDe(p.id).then((imagen) => { if (imagen) foto.append(h('img', { src: imagen, alt: '' })); else general() }).catch(general)
   const t = await pedir(db.rpc('tablero', { p_parroquia: p?.id ?? null }))
   const mes = new Date().toLocaleDateString('es-GT', { month: 'long' })
   numeros.replaceChildren(...[['users', 'Feligreses', t.feligreses, p ? 'a cargo de esta parroquia' : 'en todas las parroquias', 'feligreses.html'], ['water', 'Bautismos', t.mes.bautismo, `en ${mes} · ${t.anio.bautismo} este año`, 'bautismos.html'], ['dove', 'Confirmaciones', t.mes.confirmacion, `en ${mes} · ${t.anio.confirmacion} este año`, 'confirmaciones.html'], ['ring', 'Matrimonios', t.mes.boda, `en ${mes} · ${t.anio.boda} este año`, 'bodas.html']]

@@ -29,11 +29,16 @@ async function imagenPNG(parroquia) {
   } catch { return null }   // sin imagen la constancia sale igual
 }
 
-export async function generarPDF(tipo, d, archivo) {
+// sello: texto que cruza la hoja cuando la constancia ya no vale (se guarda solo como comprobante de lo que se extendió)
+export async function generarPDF(tipo, d, archivo, sello) {
   const p = d.parroquia, doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' }), A = 612, L = 72, R = A - 72
   const color = (c) => doc.setTextColor(...c), OSCURO = [60, 36, 16], CAFE = [107, 68, 35], ORO = [201, 184, 154]
   doc.setProperties({ title: `Constancia de ${NOMBRE[tipo]} ${d.numero}`, author: p.nombre, subject: `Constancia de ${NOMBRE[tipo]}` })
   doc.setDrawColor(...ORO); doc.setLineWidth(1.4).rect(36, 36, A - 72, 720); doc.setLineWidth(0.5).rect(41, 41, A - 82, 710)
+  if (sello) {
+    const g = 50 * Math.PI / 180; let tam = 110; doc.setFont('helvetica', 'bold').setFontSize(tam); while (doc.getTextWidth(sello) > 640) doc.setFontSize(tam -= 4)
+    const w = doc.getTextWidth(sello); doc.setTextColor(240, 200, 196); doc.text(sello, A / 2 - Math.cos(g) * w / 2 + Math.sin(g) * tam * 0.35, 410 + Math.sin(g) * w / 2 + Math.cos(g) * tam * 0.35, { angle: 50 })
+  }
   const img = await imagenPNG(p.id)
   if (img) { const alto = 92, ancho = Math.min(alto * img.razon, 80); doc.addImage(img.datos, 'PNG', 60, 56, ancho, ancho / img.razon, undefined, 'FAST') }
   // Encabezado según la jerarquía de la parroquia
@@ -74,5 +79,5 @@ export async function generarPDF(tipo, d, archivo) {
   centro(`Pbro. ${d.parroco}`, y + 15, 12, 'bold'); centro('Párroco', y + 29, 11)
   doc.setFont('times', 'italic').setFontSize(9); color([160, 140, 110]); doc.text('Sello parroquial', 486, y + 4, { align: 'center' })
   centro([p.direccion, p.municipio, p.departamento].filter(Boolean).join(', ') + (p.telefono ? `  ·  Tel. ${p.telefono}` : ''), 742, 9.5, 'normal', CAFE, 480)
-  doc.save(archivo)
+  doc.save(sello ? archivo.replace(/(\.pdf)?$/i, '_ANULADA.pdf') : archivo)
 }

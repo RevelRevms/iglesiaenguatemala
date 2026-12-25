@@ -77,6 +77,8 @@ button.nav-link { background: none; border-width: 0; font: inherit; font-weight:
 .fila-mensaje td { padding: 2.5rem 1rem; text-align: center; color: var(--secondary-color); }
 .fila-mensaje td.texto-error { color: var(--error); }
 tr.anulado td:not(.acciones) { text-decoration: line-through; color: #8a7763; }
+tr.anulado .etiqueta { display: inline-block; text-decoration: none; }
+.huella { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); font-size: 0.9rem; color: var(--secondary-color); }
 tr.inactivo td:not(.acciones) { color: #8a7763; }
 .paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.1rem; color: var(--secondary-color); }
 .etiqueta { display: inline-block; padding: 0.15rem 0.65rem; border-radius: 999px; background: var(--suave); font-size: 0.85rem; white-space: nowrap; }
@@ -281,3 +283,14 @@ html.con-ventana { overflow: hidden; }
 .supervision a.btn { text-decoration: none; }
 .supervision .fa-circle { color: var(--accent-color); }
 .supervision .fa-check-circle { color: var(--success, #2F6B3A); }
+
+/* Instalar como app */
+.solo-instalable { display: none; }
+.instalable .solo-instalable { display: list-item; }
+#instalar { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 50; display: grid; grid-template-columns: 56px 1fr; gap: 1rem; align-items: start; width: min(23rem, calc(100vw - 2rem)); padding: 1rem 1.1rem; background: var(--white); border: 1px solid var(--accent-color); border-radius: 14px; box-shadow: 0 12px 34px rgba(60, 36, 16, 0.22); }
+#instalar img { width: 56px; height: 56px; object-fit: contain; }
+#instalar strong { color: var(--primary-color); line-height: 1.3; }
+#instalar p { margin: 0.15rem 0 0; font-size: 0.9rem; color: var(--secondary-color); }
+.instalar-botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.pasos-instalar { padding-left: 1.3rem; }
+.pasos-instalar li { margin: 0.5rem 0; }

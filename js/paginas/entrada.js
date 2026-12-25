@@ -20,6 +20,14 @@ $('#main').replaceChildren(
   h('div', { class: 'content-wrapper portada' }, h('div', { class: 'welcome-content' },
     h('div', { class: 'welcome-text' }, h('h1', { class: 'welcome-title' }, '¡Bienvenido!'), h('p', { class: 'welcome-subtitle' }, 'Libros de bautismos, confirmaciones y matrimonios'), form),
     h('div', { class: 'welcome-image' }, h('img', { src: IMAGEN_PORTADA, alt: '' })))))
-const motivo = AVISOS[location.search.slice(1)]
+const buscado = new URLSearchParams(location.search), motivo = AVISOS[Object.keys(AVISOS).find((k) => buscado.has(k))]
+// Abierto desde la app de una parroquia: se trabaja en ella (si el usuario puede) y la entrada lleva su nombre y su imagen
+const app = /^\d+$/.test(buscado.get('p') || '') ? buscado.get('p') : null
+try { if (app) sessionStorage.setItem('app', app); else sessionStorage.removeItem('app') } catch { /* sin almacenamiento */ }
+if (app) import('../instalar.js').then((m) => m.fichaGuardada(app)).then((g) => {
+  if (!g) return
+  $('.logo span').textContent = g.ficha.name; document.title = `Entrar · ${g.ficha.name}`
+  if (g.ficha.imagen_propia) $('.welcome-image img').src = g.ficha.icons[1].src
+}).catch(() => { /* se queda la entrada general */ })
 if (motivo) decir(motivo)
 if (!configurado) { decir('Falta conectar el sistema: escribe la dirección y la llave de Supabase en js/config.js (paso 4 de LEEME.md).'); btn.disabled = true } else db.auth.getSession().then(({ data }) => { if (data.session && !motivo) location.replace('dashboard.html'); else usuario.enfocar() })

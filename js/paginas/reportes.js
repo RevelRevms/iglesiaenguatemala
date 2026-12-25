@@ -1,5 +1,5 @@
 import { iniciar, h, db, pedir, yo, puede, avisar, fecha, fechaLarga, fechaHora, edadEn, icono, opcionesParroquia, parroquiaDeTrabajo, REGIMEN } from '../nucleo.js'
-import { campo, listado, accion, boton, autocompletarClerigo, buscarPalabras, descargar, ocupado, confirmar, pestanas } from '../componentes.js'
+import { campo, listado, accion, boton, autocompletarClerigo, buscarPalabras, descargar, ocupado, confirmar, ventana, datos, pestanas } from '../componentes.js'
 import { LIBROS } from '../sacramentos.js'
 import { generarPDF } from '../constancia.js'
 
@@ -43,12 +43,25 @@ function reporte(tipo) { return async (caja) => {
   caja.append(h('div', { class: 'content-section filtros' }, f.map((c) => c.nodo), h('div', { class: 'filtros-acciones' }, btn, csv)), salida); generar()
 } }
 function historial(caja) {
-  const NOMBRE = { bautismo: 'Bautismo', confirmacion: 'Confirmación', matrimonio: 'Matrimonio' }
-  const lista = listado({ titulo: 'Constancias extendidas', ic: 'history', vacioTexto: 'Aún no se han generado constancias', filtros: [campo({ id: 'buscar', etiqueta: 'Buscar (nombre, archivo)', tipo: 'search', ancho: 'crece' }), campo({ id: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: { lista: Object.entries(NOMBRE), primero: 'Todos' } }), campo({ id: 'desde', etiqueta: 'Desde', tipo: 'date' }), campo({ id: 'hasta', etiqueta: 'Hasta', tipo: 'date' })],
-    columnas: [{ titulo: 'N.º', valor: (c) => `${c.correlativo}-${c.anio}`, clase: 'corta' }, { titulo: 'Constancia', valor: (c) => h('strong', {}, c.descripcion) }, { titulo: 'Para requisitos de', valor: (c) => c.requisitos }, ...(yo.parroquias.length > 1 ? [{ titulo: 'Parroquia', valor: (c) => c.parroquia_nombre }] : []), { titulo: 'Fecha y hora', valor: (c) => fechaHora(c.generado_en), clase: 'corta' },
-      { titulo: 'Acciones', clase: 'acciones', valor: (c) => h('div', { class: 'grupo-acciones' }, puede('constancia', c.parroquia_id) ? accion('Descargar de nuevo', 'download', () => generarPDF(c.tipo, c.datos, c.nombre_archivo).catch((e) => avisar(e.message, 'error'))) : null, puede('usuarios', c.parroquia_id) ? accion('Quitar del historial', 'trash', () => quitar(c), 'peligro') : null) }],
-    consulta: (f, a, b) => { let q = db.from('v_constancias').select('*', { count: 'exact' }); if (f.tipo) q = q.eq('tipo', f.tipo); if (f.desde) q = q.gte('generado_en', `${f.desde}T00:00:00-06:00`); if (f.hasta) q = q.lte('generado_en', `${f.hasta}T23:59:59-06:00`); return pedir(buscarPalabras(q, f.buscar).order('id', { ascending: false }).range(a, b)) } })
-  const quitar = async (c) => { if (!await confirmar({ titulo: 'Quitar del historial', texto: `Se quitará la constancia N.º ${c.correlativo}-${c.anio}. El sacramento no se toca.`, si: 'Quitar', peligro: true })) return; try { await pedir(db.from('constancias').delete().eq('id', c.id)); lista.cargar() } catch (e) { avisar(e.message, 'error') } }
+  const NOMBRE = { bautismo: 'Bautismo', confirmacion: 'Confirmación', matrimonio: 'Matrimonio' }, num = (c) => `${c.correlativo}-${c.anio}`
+  // Una constancia deja de valer porque se anuló ella o porque se anuló el asiento que copia
+  const estado = (c) => c.anulado_en ? h('span', { class: 'etiqueta alerta' }, 'Anulada') : c.asiento_anulado ? h('span', { class: 'etiqueta alerta' }, 'Asiento anulado') : null
+  const bajar = (c) => generarPDF(c.tipo, c.datos, c.nombre_archivo, c.anulado_en ? 'ANULADA' : c.asiento_anulado ? 'ASIENTO ANULADO' : '').catch((e) => avisar(e.message, 'error'))
+  const lista = listado({ titulo: 'Constancias extendidas', ic: 'history', vacioTexto: 'Aún no se han generado constancias', clasificar: (c) => c.anulado_en || c.asiento_anulado ? 'anulado' : '', filtros: [campo({ id: 'buscar', etiqueta: 'Buscar (nombre, archivo)', tipo: 'search', ancho: 'crece' }), campo({ id: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: { lista: Object.entries(NOMBRE), primero: 'Todos' } }), campo({ id: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: [['', 'Todas'], ['vigentes', 'Vigentes'], ['anuladas', 'Anuladas']] }), campo({ id: 'desde', etiqueta: 'Desde', tipo: 'date' }), campo({ id: 'hasta', etiqueta: 'Hasta', tipo: 'date' })],
+    columnas: [{ titulo: 'N.º', valor: num, clase: 'corta' }, { titulo: 'Constancia', valor: (c) => h('div', {}, h('strong', {}, c.descripcion), ' ', estado(c)) }, { titulo: 'Para requisitos de', valor: (c) => c.requisitos }, ...(yo.parroquias.length > 1 ? [{ titulo: 'Parroquia', valor: (c) => c.parroquia_nombre }] : []), { titulo: 'Fecha y hora', valor: (c) => fechaHora(c.generado_en), clase: 'corta' },
+      { titulo: 'Acciones', clase: 'acciones', valor: (c) => h('div', { class: 'grupo-acciones' }, accion('Ver detalle', 'eye', () => ver(c)), puede('constancia', c.parroquia_id) ? accion('Descargar de nuevo', 'download', () => bajar(c)) : null, !c.anulado_en && puede('anular', c.parroquia_id) ? accion('Anular', 'ban', () => anular(c), 'peligro') : null) }],
+    consulta: (f, a, b) => { let q = db.from('v_constancias').select('*', { count: 'exact' }); if (f.tipo) q = q.eq('tipo', f.tipo); if (f.estado === 'vigentes') q = q.is('anulado_en', null).eq('asiento_anulado', false); if (f.estado === 'anuladas') q = q.or('anulado_en.not.is.null,asiento_anulado.is.true'); if (f.desde) q = q.gte('generado_en', `${f.desde}T00:00:00-06:00`); if (f.hasta) q = q.lte('generado_en', `${f.hasta}T23:59:59-06:00`); return pedir(buscarPalabras(q, f.buscar).order('id', { ascending: false }).range(a, b)) } })
+  function ver(c) {
+    const w = ventana({ titulo: `Constancia N.º ${num(c)}`, ic: 'file-pdf', ancho: 'media', contenido: [
+      c.anulado_en ? h('div', { class: 'aviso-formulario' }, h('strong', {}, `Anulada${c.anulado_por_nombre ? ` por ${c.anulado_por_nombre}` : ''} el ${fechaHora(c.anulado_en)} `), `Motivo: ${c.anulado_motivo}`) : c.asiento_anulado ? h('div', { class: 'aviso-formulario' }, 'El asiento del que salió esta constancia está anulado, así que ya no vale.') : null,
+      datos([['Constancia', c.descripcion], ['Libro / Folio / Partida', `${c.datos.libro} / ${c.datos.folio} / ${c.datos.partida}`], ['Para requisitos de', c.requisitos], ['Parroquia', c.parroquia_nombre], ['Extendida por', c.generado_por_nombre], ['Fecha y hora', fechaHora(c.generado_en)], ['Archivo', c.nombre_archivo]])],
+      pie: [boton('Cerrar', { clase: 'secundario', alPulsar: () => w.cerrar() }), puede('constancia', c.parroquia_id) ? boton('Descargar', { ic: 'download', alPulsar: () => bajar(c) }) : null] })
+  }
+  const anular = async (c) => {
+    const motivo = await confirmar({ titulo: 'Anular constancia', texto: [`N.º ${num(c)}: ${c.descripcion}.`, 'No se borra: queda en el historial como anulada, con tu nombre y el motivo, y su número no se vuelve a usar. No se puede deshacer; si hace falta, se extiende otra.', 'El sacramento no se toca.'], si: 'Anular', peligro: true, pedirTexto: 'Motivo de la anulación' })
+    if (!motivo) return
+    try { await pedir(db.rpc('anular_constancia', { p_id: c.id, p_motivo: motivo })); avisar('Constancia anulada'); lista.cargar() } catch (e) { avisar(e.message, 'error') }
+  }
   caja.append(lista.nodo); lista.cargar(1)
 }
 const seguro = (fn) => async (caja) => { try { await fn(caja) } catch (e) { caja.append(h('p', { class: 'texto-error' }, e.message)) } }
