@@ -1,7 +1,7 @@
 // Los tres libros (bautismos, confirmaciones y matrimonios) comparten esta lógica
 import { h, db, pedir, yo, puede, puedeAlguna, puedeAqui, parroquiaDeTrabajo, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, parametro, CARGOS_CLERO, REGIMEN, fechaHora } from './nucleo.js'
 import { campo, listado, accion, formulario, ventana, boton, datos, confirmar, buscarPalabras, autocompletarClerigo } from './componentes.js'
-import { campoFeligres, campoParroquia } from './personas.js'
+import { campoFeligres, campoParroquia, editaFicha } from './personas.js'
 import { pedirConstancia } from './constancia.js'
 
 export const LIBROS = {
@@ -79,14 +79,14 @@ async function formularioLibro(tipo, id, alGuardar) {
       const c = campoPersona({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, bautizado: true, requerido: true, alElegir: async (f) => {
         padre.valor = madre.valor = ''; padre.ayuda(''); c.ayuda(''); familia[quien] = f ? [f.id] : []
         if (!f) return
-        const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_nombre,padre_id,padre_nombre,padre_documento,madre_id,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
+        const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_origen_id,parroquia_nombre,padre_id,padre_nombre,padre_documento,madre_id,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
         if (c.valor !== f.id) return
         const casado = s.bodas.find((b) => !b.fin_vinculo && b.id !== Number(id))
         if (casado) { c.poner(null); c.error(`${f.nombre_completo} ya tiene un matrimonio registrado en ${casado.parroquia} el ${fecha(casado.fecha)}. No puede volver a casarse mientras ese vínculo siga vigente.`); return }
         familia[quien] = [f.id, g.padre_id, g.madre_id].map((q) => q ?? -1); revisarTestigos()
         const con = (n, d) => n ? n + (d ? ` - ${d}` : '') : ''
         padre.valor = con(g.padre_nombre, g.padre_documento); madre.valor = con(g.madre_nombre, g.madre_documento)
-        if (!g.padre_nombre && !g.madre_nombre) padre.ayuda(puede('registrar', g.parroquia_id) ? 'Su ficha no tiene padres. Agrégalos en Feligreses.' : `Su ficha no tiene padres. La edita ${g.parroquia_nombre}.`)
+        if (!g.padre_nombre && !g.madre_nombre) padre.ayuda(editaFicha(g) ? 'Su ficha no tiene padres. Agrégalos en Feligreses.' : `Su ficha no tiene padres. La edita ${g.parroquia_nombre}.`)
         c.ayuda(s.bautismo ? `Bautizado(a) en ${s.bautismo.parroquia} (libro ${s.bautismo.libro}, folio ${s.bautismo.folio}, partida ${s.bautismo.partida})` : 'No consta su bautismo en el sistema: pide la constancia de su parroquia')
       } })
       if (id) c.poner({ id: x[`${quien}_id`], nombre_completo: x[`${quien}_nombre`], documento_identidad: x[`${quien}_documento`] })

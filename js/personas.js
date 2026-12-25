@@ -1,5 +1,5 @@
 // Feligreses: buscar, registrar al vuelo, ficha completa. Se usa en la pantalla de feligreses y en los libros.
-import { h, db, pedir, yo, puede, puedeAqui, parroquiaDeTrabajo, misParroquias, opcionesParroquia, avisar, fecha, fechaLarga, edadEn, hoy, icono, vacio } from './nucleo.js'
+import { h, db, pedir, yo, puede, puedeAqui, parroquiaDeTrabajo, misParroquias, opcionesParroquia, avisar, fecha, fechaHora, fechaLarga, edadEn, hoy, icono, vacio, Fallo } from './nucleo.js'
 import { campo, autocompletar, autocompletarLugar, autocompletarParroquia, pintarFeligres, formulario, ventana, boton, datos, confirmar } from './componentes.js'
 
 // En las sugerencias se muestra la parroquia de origen; si no la tiene, la que registró la ficha
@@ -33,6 +33,13 @@ export function campoParroquia({ permiso = 'registrar', etiqueta = 'Parroquia', 
   if (mias.length === 1) c.bloquear(true)
   return c
 }
+
+// La edita la parroquia que la tiene a su cargo y, mientras no la complete, también su parroquia de origen (la base lo exige igual)
+export const editaFicha = (f) => puede('registrar', f.parroquia_id) || puede('registrar', f.parroquia_origen_id)
+// ¿Está trabajando por la parroquia de origen? Al guardar, la ficha pasa a su cargo
+const comoOrigen = (f) => f.parroquia_origen_id !== f.parroquia_id && puede('registrar', f.parroquia_origen_id) && (!puede('registrar', f.parroquia_id) || parroquiaDeTrabajo()?.id === f.parroquia_origen_id)
+const huella = (id) => pedir(db.rpc('huella_feligres', { p_id: id })).catch(() => null)
+const igual = (a, b) => String(a ?? '') === String(b ?? '')
 
 const parecidas = (lista, usar) => h('div', { class: 'parecidas' }, h('p', {}, h('strong', {}, 'Ya hay personas parecidas. '), 'Si es una de ellas, elígela para no duplicar su ficha:'),
   lista.map((f) => { const [a, b] = pintarFeligres(f); return h('button', { type: 'button', onclick: () => usar(f) }, h('strong', {}, a), h('small', {}, b)) }))
@@ -81,7 +88,7 @@ export async function formularioFeligres(id, alGuardar) {
   muni.control.addEventListener('change', () => setTimeout(() => llenarDepto(muni.valor), 200))
   const lugar = autocompletarLugar('lugar_nacimiento', 'Lugar de nacimiento', 'map-pin', 'Ej. Ciudad de Guatemala'), aldea = autocompletarLugar('aldea', 'Aldea / Caserío', 'tree', 'Ej. Santiago Zamora')
   for (const c of [depto, muni, lugar, aldea]) c.valor = f[c.id]
-  const registra = id ? null : campoParroquia({ etiqueta: 'Parroquia de registro' }), parroquia = () => registra ? registra.valor : f.parroquia_id
+  const registra = id ? null : campoParroquia({ etiqueta: 'Parroquia de registro' }), completa = !!id && comoOrigen(f), parroquia = () => registra ? registra.valor : completa ? f.parroquia_origen_id : f.parroquia_id
   const padre = campoFeligres({ id: 'padre_id', etiqueta: 'Padre', ic: 'male', sexo: 'M', parroquia }), madre = campoFeligres({ id: 'madre_id', etiqueta: 'Madre', ic: 'female', sexo: 'F', parroquia })
   if (f.padre_id) padre.poner({ id: f.padre_id, nombre_completo: f.padre_nombre, documento_identidad: f.padre_documento })
   if (f.madre_id) madre.poner({ id: f.madre_id, nombre_completo: f.madre_nombre, documento_identidad: f.madre_documento })
@@ -89,39 +96,61 @@ export async function formularioFeligres(id, alGuardar) {
   const origen = autocompletarParroquia({ id: 'parroquia_origen_id', etiqueta: 'Parroquia de origen (donde fue bautizado)' })
   if (f.parroquia_origen_id) origen.poner({ id: f.parroquia_origen_id, nombre: f.parroquia_origen_nombre })
   if (bautizado) origen.bloquear(true, `La define su bautismo: libro ${bautizado.libro}, folio ${bautizado.folio}, partida ${bautizado.partida}`)
-  const aviso = h('div', { class: 'todo-ancho' })
+  if (completa) origen.bloquear(true, `Es tu parroquia. Si la persona no pertenece a ella, no guardes y avisa a ${f.parroquia_nombre}.`)
+  const aviso = h('div', { class: 'todo-ancho' }), deQuien = completa ? h('p', { class: 'nota-parroquia important-note todo-ancho' }, icono('pen'), ` La registró ${f.parroquia_nombre}. Al guardar, la ficha queda a cargo de tu parroquia y las demás solo podrán consultarla.`) : null
+  // Guarda solo lo que cambió, para no borrar lo que otra persona haya corregido mientras tanto
+  let version = f.actualizado_en
+  const guardarCambios = async (v, campos, otraVez = false) => {
+    const mios = Object.fromEntries(Object.entries(v).filter(([k, x]) => !igual(x, f[k])))
+    if (completa) mios.parroquia_id = f.parroquia_origen_id
+    if (!Object.keys(mios).length) return 'No había cambios que guardar'
+    if ((await pedir(db.from('feligreses').update(mios).eq('id', id).eq('actualizado_en', version).select('id'))).length) return completa ? 'Ficha completada: queda a cargo de tu parroquia' : 'Ficha actualizada'
+    const [g, hu] = await Promise.all([pedir(db.from('v_feligreses').select().eq('id', id).maybeSingle()), huella(id)]), quien = [hu?.corregido_por, hu?.corregido_parroquia].filter(Boolean).join(', de ') || 'Otra persona'
+    if (!g) throw new Fallo('Esta ficha ya no existe: la eliminaron mientras la editabas.')
+    if (!editaFicha(g)) throw new Fallo(`${g.parroquia_nombre} ya completó esta ficha y quedó a su cargo. Lo tuyo no se guardó; ahora solo puedes consultarla.`)
+    if (igual(g.actualizado_en, version) || otraVez) throw new Fallo('No se pudo guardar. Cierra la ficha y ábrela de nuevo.')
+    version = g.actualizado_en
+    const ver = (k) => ({ padre_id: g.padre_nombre, madre_id: g.madre_nombre, parroquia_origen_id: g.parroquia_origen_nombre, es_feligres_local: g.es_feligres_local ? 'Sí' : 'No', sexo: g.sexo === 'M' ? 'Masculino' : 'Femenino', fecha_nacimiento: fecha(g.fecha_nacimiento) }[k] ?? g[k]) || 'vacío'
+    const chocan = Object.keys(mios).filter((k) => k !== 'parroquia_id' && !igual(g[k], f[k]) && !igual(g[k], mios[k]))
+    if (!chocan.length) return guardarCambios(v, campos, true)
+    throw new Fallo(`${quien}, cambió lo mismo mientras editabas: ${chocan.map((k) => `${campos.find((x) => x.id === k)?.nodo.querySelector('label')?.textContent.trim() || k} (ahora dice «${ver(k)}»)`).join(', ')}. Si lo tuyo es lo correcto, pulsa «${completa ? 'Completar ficha' : 'Guardar'}» otra vez.`)
+  }
   let revisado = !!id
-  const w = formulario({ titulo: id ? 'Editar feligrés' : 'Nuevo feligrés', ic: id ? 'edit' : 'user-plus', secciones: [
-    { titulo: 'Datos personales', campos: [T('nombres', 'Nombres', 'user', { requerido: true, max: 100 }), T('apellidos', 'Apellidos', 'user', { requerido: true, max: 100 }), nac,
-      T('sexo', 'Sexo', 'venus-mars', { tipo: 'select', requerido: true, opciones: { lista: [['M', 'Masculino'], ['F', 'Femenino']], primero: 'Seleccione' } }), sinFecha, lugar, T('nacionalidad', 'Nacionalidad', 'flag', { max: 50, valor: id ? f.nacionalidad : 'Guatemalteca' }), aviso] },
-    { titulo: 'Familia y parroquia', nota: 'El padre y la madre aparecen solos en Matrimonios y en las constancias.', campos: [registra || campo({ id: 'registro', etiqueta: 'Parroquia de registro', ic: 'church', valor: f.parroquia_registro_nombre, bloqueado: true }), origen, padre, madre, T('es_feligres_local', '¿Es feligrés local?', 'check-circle', { tipo: 'select', opciones: [['1', 'Sí'], ['0', 'No']], valor: f.es_feligres_local === false ? '0' : '1' })] },
+  const w = formulario({ titulo: id ? 'Editar feligrés' : 'Nuevo feligrés', ic: id ? 'edit' : 'user-plus', textoGuardar: completa ? 'Completar ficha' : 'Guardar', secciones: [
+    { titulo: 'Datos personales', campos: [deQuien, T('nombres', 'Nombres', 'user', { requerido: true, max: 100 }), T('apellidos', 'Apellidos', 'user', { requerido: true, max: 100 }), nac,
+      T('sexo', 'Sexo', 'venus-mars', { tipo: 'select', requerido: true, opciones: { lista: [['M', 'Masculino'], ['F', 'Femenino']], primero: 'Seleccione' } }), sinFecha, lugar, T('nacionalidad', 'Nacionalidad', 'flag', { max: 50, valor: id ? f.nacionalidad : 'Guatemalteca' }), aviso].filter(Boolean) },
+    { titulo: 'Familia y parroquia', nota: 'El padre y la madre aparecen solos en Matrimonios y en las constancias.', campos: [registra || campo({ id: 'registro', etiqueta: 'Parroquia de registro', ic: 'church', valor: f.parroquia_registro_nombre, bloqueado: true }), origen, padre, madre, completa ? null : T('es_feligres_local', '¿Es feligrés local?', 'check-circle', { tipo: 'select', opciones: [['1', 'Sí'], ['0', 'No']], valor: f.es_feligres_local === false ? '0' : '1' })].filter(Boolean) },
     { titulo: 'Identificación y contacto', campos: [T('documento_identidad', 'Documento', 'id-card', { max: 50 }), T('tipo_documento', 'Tipo de documento', 'tag', { tipo: 'select', opciones: [['DPI', 'DPI'], ['CUI', 'CUI'], ['Pasaporte', 'Pasaporte'], ['Cedula', 'Cédula'], ['Partida', 'Partida']], valor: f.tipo_documento || 'DPI' }),
       T('telefono', 'Teléfono', 'phone', { tipo: 'tel', max: 20 }), T('email', 'Correo', 'envelope', { tipo: 'email', max: 100 }), T('direccion', 'Dirección', 'home', { ancho: 'todo-ancho' }), aldea, muni, depto, T('observaciones', 'Observaciones', 'comment', { tipo: 'area', ancho: 'todo-ancho' })] }],
-    guardar: async (v) => {
-      delete v.sin_fecha; delete v.registro; v.es_feligres_local = v.es_feligres_local === '1'
-      if (bautizado) delete v.parroquia_origen_id
+    guardar: async (v, campos) => {
+      delete v.sin_fecha; delete v.registro; if (completa) delete v.es_feligres_local; else v.es_feligres_local = v.es_feligres_local === '1'
+      if (bautizado || completa) delete v.parroquia_origen_id
       if (!revisado) {
         const d = await conOrigen(await pedir(db.rpc('posibles_duplicados', { p_nombres: v.nombres, p_apellidos: v.apellidos, p_nacimiento: v.fecha_nacimiento }))); revisado = true
         if (d.length) { aviso.replaceChildren(parecidas(d, (x) => { w.limpio(); w.cerrar(); verFeligres(x.id, alGuardar) }), h('p', { class: 'campo-ayuda' }, 'Si es otra persona, pulsa de nuevo “Guardar”.')); aviso.scrollIntoView({ block: 'center' }); return false }
       }
-      if (id) await pedir(db.from('feligreses').update(v).eq('id', id).select('id').single()); else await pedir(db.from('feligreses').insert(v))
-      avisar(id ? 'Ficha actualizada' : 'Feligrés registrado'); alGuardar?.()
+      if (id) avisar(await guardarCambios(v, campos)); else { await pedir(db.from('feligreses').insert(v)); avisar('Feligrés registrado') }
+      alGuardar?.()
     } })
 }
 
 export async function verFeligres(id, alCambiar) {
-  const [[f], s] = await Promise.all([pedir(db.from('v_feligreses').select().eq('id', id).single()).then((x) => conRegistro([x])), pedir(db.rpc('ficha_sacramental', { p_feligres: id }))])
-  const editar = puede('registrar', f.parroquia_id)
+  const [[f], s, hu] = await Promise.all([pedir(db.from('v_feligreses').select().eq('id', id).single()).then((x) => conRegistro([x])), pedir(db.rpc('ficha_sacramental', { p_feligres: id })), huella(id)])
+  const editar = editaFicha(f), completa = comoOrigen(f), por = (n, p) => n ? ` por ${[n, p].filter(Boolean).join(', de ')},` : ''
+  const cargo = completa ? ` Pertenece a tu parroquia y la registró ${f.parroquia_nombre}. Complétala: al guardar queda a tu cargo y las demás solo la consultan.`
+    : editar ? ` Ficha a cargo de tu parroquia: ${f.parroquia_nombre}.${f.parroquia_origen_id && f.parroquia_origen_id !== f.parroquia_id ? ` También puede completarla ${f.parroquia_origen_nombre}; cuando lo haga, quedará a su cargo.` : ''}`
+      : ` Solo consulta. La edita ${f.parroquia_nombre}, ${s.bautismo ? 'donde fue bautizado(a)' : f.parroquia_completo_id === f.parroquia_id ? 'su parroquia de origen' : 'que registró la ficha'}.`
   const asiento = (ic, titulo, x, extra) => h('li', { class: x ? '' : 'pendiente' }, icono(ic), h('div', {}, h('strong', {}, titulo), x ? h('span', {}, `${fechaLarga(x.fecha)} · ${x.parroquia} · Libro ${x.libro}, folio ${x.folio}, partida ${x.partida}`) : h('span', {}, 'Sin registro en el sistema'), extra ? h('span', {}, extra) : null))
   const FIN = { viudez: 'Terminó por viudez', nulidad: 'Declarado nulo', disolucion: 'Vínculo disuelto' }
   const w = ventana({ titulo: f.nombre_completo, ic: 'user', contenido: [
-    h('p', { class: 'nota-parroquia important-note' }, icono(editar ? 'pen' : 'lock'), editar ? ` Ficha a cargo de tu parroquia: ${f.parroquia_nombre}` : ` Solo consulta. La edita ${f.parroquia_nombre}, ${s.bautismo ? 'donde fue bautizado(a)' : 'que registró la ficha'}.`),
+    h('p', { class: 'nota-parroquia important-note' }, icono(editar ? 'pen' : 'lock'), cargo),
     datos([['Nacimiento', f.fecha_nacimiento ? `${fechaLarga(f.fecha_nacimiento)} (${edadEn(f.fecha_nacimiento, hoy())})` : 'No se conoce'], ['Lugar', f.lugar_nacimiento], ['Sexo', f.sexo === 'M' ? 'Masculino' : 'Femenino'], ['Nacionalidad', f.nacionalidad],
       ['Documento', f.documento_identidad && `${f.tipo_documento} ${f.documento_identidad}`], ['Padre', f.padre_nombre], ['Madre', f.madre_nombre], ['Parroquia de origen', f.parroquia_origen_nombre], ['Parroquia de registro', f.parroquia_registro_nombre], ['Teléfono', f.telefono], ['Correo', f.email],
       ['Dirección', [f.direccion, f.aldea, f.municipio, f.departamento].filter(Boolean).join(', ')], ['Observaciones', f.observaciones]]),
     h('h3', { class: 'subtitulo' }, 'Sacramentos'), h('ul', { class: 'linea-vida' }, asiento('water', 'Bautismo', s.bautismo), asiento('dove', 'Confirmación', s.confirmacion),
-      s.bodas.length ? s.bodas.map((b) => asiento('ring', `Matrimonio con ${b.conyuge}`, b, b.fin_vinculo && `${FIN[b.fin_vinculo]} el ${fechaLarga(b.fin_vinculo_fecha)}`)) : asiento('ring', 'Matrimonio', null))],
-    pie: [boton('Cerrar', { clase: 'secundario', alPulsar: () => w.cerrar() }), editar ? boton('Editar', { ic: 'edit', alPulsar: () => { w.cerrar(); formularioFeligres(id, alCambiar) } }) : null] })
+      s.bodas.length ? s.bodas.map((b) => asiento('ring', `Matrimonio con ${b.conyuge}`, b, b.fin_vinculo && `${FIN[b.fin_vinculo]} el ${fechaLarga(b.fin_vinculo_fecha)}`)) : asiento('ring', 'Matrimonio', null)),
+    hu ? h('p', { class: 'huella' }, icono('history'), ` Registrada${por(hu.registrado_por, f.parroquia_registro_nombre)} el ${fechaHora(hu.registrado_en)}`, hu.correcciones ? ` · ${hu.correcciones > 1 ? `Corregida ${hu.correcciones} veces; la última` : 'Corregida'}${por(hu.corregido_por, hu.corregido_parroquia)} el ${fechaHora(hu.corregido_en)}` : '') : null],
+    pie: [boton('Cerrar', { clase: 'secundario', alPulsar: () => w.cerrar() }), editar ? boton(completa ? 'Completar' : 'Editar', { ic: 'edit', alPulsar: () => { w.cerrar(); formularioFeligres(id, alCambiar) } }) : null] })
 }
 export async function eliminarFeligres(f, listo) {
   if (!await confirmar({ titulo: 'Eliminar feligrés', texto: [`Se eliminará la ficha de ${f.nombre_completo}.`, 'Solo es posible si no figura en ningún sacramento ni como padre, madre, padrino o testigo.'], si: 'Eliminar', peligro: true })) return
