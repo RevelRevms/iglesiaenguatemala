@@ -1,5 +1,4 @@
 import { iniciar, h, db, pedir, yo, avisar, Fallo, traducir } from '../nucleo.js'
-import { DOMINIO } from '../config.js'
 import { campo, boton, ocupado, datos } from '../componentes.js'
 iniciar({ titulo: 'Mi cuenta', bajada: '' }, async (cuerpo) => {
   const C = (id, etiqueta, auto) => campo({ id, etiqueta, ic: 'lock', tipo: 'password', requerido: true, max: 72, atributos: { autocomplete: auto } })
@@ -11,7 +10,9 @@ iniciar({ titulo: 'Mi cuenta', bajada: '' }, async (cuerpo) => {
     if (n.length < 8 || !/\d/.test(n) || !/[a-záéíóúñ]/i.test(n)) { nueva.error('Mínimo 8 caracteres, con letras y números'); return }
     if (n !== otra.control.value) { otra.error('No coincide con la contraseña nueva'); return }
     if (n === actual.control.value) { nueva.error('Elige una distinta de la actual'); return }
-    const r = await db.auth.signInWithPassword({ email: `${yo.username}@${DOMINIO}`, password: actual.control.value })
+    // El correo con el que entró: el del superadmin se escribe en Supabase y puede no terminar en @registros.local
+    const correo = (await db.auth.getSession()).data.session?.user.email
+    const r = await db.auth.signInWithPassword({ email: correo, password: actual.control.value })
     if (r.error) { if (r.error.status === 400) { actual.error('La contraseña actual no es correcta'); return } throw new Fallo(traducir(r.error)) }
     const { error } = await db.auth.updateUser({ password: n, current_password: actual.control.value })
     if (error?.code === 'current_password_invalid') { actual.error('La contraseña actual no es correcta'); return }
