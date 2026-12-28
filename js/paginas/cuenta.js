@@ -13,7 +13,10 @@ iniciar({ titulo: 'Mi cuenta', bajada: '' }, async (cuerpo) => {
     if (n === actual.control.value) { nueva.error('Elige una distinta de la actual'); return }
     const r = await db.auth.signInWithPassword({ email: `${yo.username}@${DOMINIO}`, password: actual.control.value })
     if (r.error) { if (r.error.status === 400) { actual.error('La contraseña actual no es correcta'); return } throw new Fallo(traducir(r.error)) }
-    const { error } = await db.auth.updateUser({ password: n }); if (error) throw new Fallo(/weak|pwned/i.test(error.message) ? 'Esa contraseña es muy común. Elige otra.' : traducir(error))
+    const { error } = await db.auth.updateUser({ password: n, current_password: actual.control.value })
+    if (error?.code === 'current_password_invalid') { actual.error('La contraseña actual no es correcta'); return }
+    if (error?.code === 'same_password') { nueva.error('Elige una distinta de la actual'); return }
+    if (error) throw new Fallo(/weak|pwned/i.test(error.message) ? 'Esa contraseña es muy común. Elige otra.' : traducir(error))
     await pedir(db.rpc('clave_cambiada')); await db.auth.signOut({ scope: 'others' }); avisar('Contraseña cambiada'); if (yo.debe_cambiar_clave) setTimeout(() => location.replace('dashboard.html'), 900); else form.reset()
   }, decir) } }, h('h2', {}, 'Contraseña'), alerta, actual.nodo, nueva.nodo, otra.nodo, btn)
   const cargos = await pedir(db.from('cargos').select('cargo,descripcion'))

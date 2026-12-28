@@ -1,6 +1,14 @@
 // Conexión, sesión, permisos, encabezado y utilidades que comparten todas las pantallas
 import { SUPABASE_URL, SUPABASE_LLAVE, DOMINIO, MINUTOS_INACTIVIDAD } from './config.js'
 
+// Dentro de otra página no se abre: quien la escondiera debajo de un engaño lograría clics que el usuario no quiso dar.
+// En el propio equipo sí, por la vista previa del editor
+if (window.top !== window.self && !/^(localhost$|127\.|10\.|192\.168\.)/.test(location.hostname)) {
+  document.body.replaceChildren(h('main', { class: 'show' }, h('div', { class: 'content-wrapper' }, h('div', { class: 'content-section centrado' }, h('h2', {}, 'Ábrelo en su propia ventana'),
+    h('p', {}, 'Por seguridad, este sistema no funciona dentro de otra página.'), h('p', {}, h('a', { class: 'btn submit-btn', href: location.href, target: '_blank', rel: 'noopener' }, 'Abrir el sistema'))))))
+  throw new Error('No se abre dentro de otra página')
+}
+
 export const configurado = /^https?:\/\//.test(SUPABASE_URL) && SUPABASE_LLAVE.length > 20
 // La sesión vive en la pestaña: al cerrarla se cierra (útil en computadoras compartidas)
 export const db = configurado
@@ -208,6 +216,7 @@ export async function iniciar({ titulo, bajada, permiso, accion }, construir) {
   const { data } = await db.auth.getSession()
   if (!data.session) { location.replace(direccionEntrada()); return }
   try { yo = await pedir(db.rpc('mi_sesion')) } catch (e) {
+    if (saliendo) return
     main.replaceChildren(h('div', { class: 'content-wrapper' }, h('div', { class: 'content-section centrado' }, h('h2', {}, 'No se pudo abrir el sistema'), h('p', {}, e.message), h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Reintentar')))))
     return
   }
@@ -220,7 +229,7 @@ export async function iniciar({ titulo, bajada, permiso, accion }, construir) {
   if (titulo && bajada !== undefined) cuerpo.append(h('div', { class: 'page-header' }, h('h1', {}, titulo), bajada ? h('p', {}, bajada) : null, accion?.()))
   main.replaceChildren(...encabezado(actual), cuerpo, pie())
   vigilarInactividad()
-  import('./instalar.js').then((m) => m.prepararApp(trabajo, actual === 'dashboard.html')).catch(() => { /* sin app instalable; lo demás sigue igual */ })
+  if (!yo.debe_cambiar_clave) import('./instalar.js').then((m) => m.prepararApp(trabajo, actual === 'dashboard.html')).catch(() => { /* sin app instalable; lo demás sigue igual */ })
   try { await construir(cuerpo) } catch (e) { console.error(e); avisar(e.message, 'error') }
 }
 export const parametro = (n) => new URLSearchParams(location.search).get(n)
