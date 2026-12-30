@@ -55,7 +55,7 @@ export const REGIMEN = { no_indican: 'No indican', comunidad_bienes: 'Comunidad 
 
 // ---------- Errores en palabras claras ----------
 const CAMPOS = { nombres: 'nombres', apellidos: 'apellidos', sexo: 'sexo', nombre: 'nombre', cargo: 'cargo', libro_numero: 'libro', folio_numero: 'folio', partida_numero: 'partida', celebrante_id: 'celebrante', parroco_cargo_id: 'párroco que firma',
-  parroquia_id: 'parroquia', testigo1_id: 'testigo 1', testigo2_id: 'testigo 2', fecha_bautismo: 'fecha', fecha_confirmacion: 'fecha', fecha_boda: 'fecha', nombre_completo: 'nombre completo', diocesis_id: 'diócesis', email: 'correo', telefono: 'teléfono', sitio_web: 'sitio web', imagen: 'imagen' }
+  parroquia_id: 'parroquia', testigo1_id: 'testigo 1', testigo2_id: 'testigo 2', fecha_bautismo: 'fecha', fecha_confirmacion: 'fecha', fecha_boda: 'fecha', nombre_completo: 'nombre completo', diocesis_id: 'diócesis', email: 'correo', telefono: 'teléfono', sitio_web: 'sitio web', imagen: 'imagen', imagen_constancia: 'imagen para constancias' }
 export class Fallo extends Error {}
 export function traducir(e) {
   const m = e?.message || String(e)
@@ -63,7 +63,7 @@ export function traducir(e) {
   if (e?.code === '23505') return /_partida/.test(m) ? 'Ya existe un registro con ese libro, folio y partida en esta parroquia.' : 'Ese registro ya existe.'
   if (e?.code === '23503') return 'No se puede eliminar: está en uso en otros registros (sacramentos, fichas, parroquias…).'
   if (e?.code === '23502') { const c = /column "(\w+)"/.exec(m)?.[1]; return `Falta un dato obligatorio: ${CAMPOS[c] || c || 'revisa el formulario'}.` }
-  if (e?.code === '23514') { const c = /constraint "\w+?_((?:sitio_web|email|telefono|imagen|[a-z]+))_check/.exec(m)?.[1]; return `Hay un dato con formato no válido${c ? `: ${CAMPOS[c] || c.replace(/_/g, ' ')}` : ''}.` }
+  if (e?.code === '23514') { const c = /constraint "\w+?_((?:sitio_web|email|telefono|imagen_constancia|imagen|[a-z]+))_check/.exec(m)?.[1]; return `Hay un dato con formato no válido${c ? `: ${CAMPOS[c] || c.replace(/_/g, ' ')}` : ''}.` }
   if (e?.code === '42501' && /row-level|permission denied/.test(m)) return 'No tienes permiso para hacer esto en esa parroquia.'
   if (/JWT|expired/i.test(m)) return 'Tu sesión venció. Entra de nuevo.'
   if (e?.code === '57014') return 'La consulta tardó demasiado. Usa los filtros para acotarla.'

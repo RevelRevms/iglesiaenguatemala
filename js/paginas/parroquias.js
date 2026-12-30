@@ -9,11 +9,22 @@ const REDES = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X'],
 const jefe = () => yo.es_superadmin, directorio = (p) => yo.puede.directorio.includes(p.diocesis_id), edita = (p) => directorio(p) || puede('editar_parroquia', p.id)
 
 // Reduce la foto en el navegador para que quepa en la base
-async function reducir(archivo) {
-  const img = await createImageBitmap(archivo).catch(() => { throw new Error('Ese archivo no es una imagen válida') }), k = Math.min(1, 480 / img.width, 640 / img.height), c = document.createElement('canvas')
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-  for (const [t, q] of [['image/webp', 0.85], ['image/webp', 0.6], ['image/jpeg', 0.7]]) { const u = c.toDataURL(t, q); if (u.startsWith(`data:${t}`) && u.length < 390000) return u }
+async function reducir(archivo, anchoMax, altoMax) {
+  const img = await createImageBitmap(archivo).catch(() => { throw new Error('Ese archivo no es una imagen válida') }), k = Math.min(1, anchoMax / img.width, altoMax / img.height), c = document.createElement('canvas'), x = c.getContext('2d')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); x.drawImage(img, 0, 0, c.width, c.height)
+  for (const [t, q] of [['image/webp', 0.85], ['image/webp', 0.6], ['image/png'], ['image/jpeg', 0.7]]) {
+    if (t === 'image/jpeg') { x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height) }   // JPG no guarda transparencia: sin esto saldría negra
+    const u = c.toDataURL(t, q); if (u.startsWith(`data:${t}`) && u.length < 390000) return u
+  }
   throw new Error('La imagen es demasiado grande')
+}
+// Elegir, ver y quitar una imagen. "cambios" dice solo lo que se tocó
+function campoImagen(columna, actual, titulo, ayuda, anchoMax, altoMax) {
+  let imagen = actual || null
+  const muestra = h('div', { class: 'muestra-imagen' }), pintar = () => muestra.replaceChildren(imagen ? h('img', { src: imagen, alt: 'Imagen actual' }) : h('span', {}, 'Sin imagen'))
+  const archivo = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'solo-lector', id: `archivo_${columna}`, onchange: async () => { if (!archivo.files[0]) return; try { imagen = await reducir(archivo.files[0], anchoMax, altoMax); pintar() } catch (e) { avisar(e.message, 'error') } archivo.value = '' } }); pintar()
+  const nodo = h('div', { class: 'todo-ancho campo-imagen' }, muestra, h('div', {}, h('p', {}, h('strong', {}, titulo)), h('p', { class: 'campo-ayuda' }, ayuda), h('div', { class: 'grupo-acciones' }, h('label', { class: 'btn donate-btn secundario chico', htmlFor: archivo.id }, icono('upload'), ' Elegir imagen'), archivo, boton('Quitar', { clase: 'secundario chico', alPulsar: () => { imagen = null; pintar() } }))))
+  return { nodo, get cambios() { return imagen === (actual || null) ? {} : { [columna]: imagen } } }
 }
 iniciar({ titulo: 'Parroquias', bajada: '' }, async (cuerpo) => {
   const [diocesis, vicarias, decanatos] = await Promise.all(['diocesis', 'vicarias', 'decanatos'].map((t) => pedir(db.from(t).select('*').eq('activo', true).order('nombre'))))
@@ -64,16 +75,15 @@ iniciar({ titulo: 'Parroquias', bajada: '' }, async (cuerpo) => {
     const depto = autocompletarLugar('departamento', 'Departamento', 'map'), muni = autocompletarLugar('municipio', 'Municipio', 'city', '', async (m) => { if (m && !depto.valor) depto.valor = await pedir(db.rpc('departamento_de', { p_municipio: m })) }); depto.valor = p.departamento; muni.valor = p.municipio
     // Festividad: día y mes (el año no importa)
     const [, mm, dd] = (p.festividad_patrono || '--').split('-'), dia = campo({ id: 'dia', etiqueta: 'Festividad: día', ic: 'star', tipo: 'select', opciones: { lista: Array.from({ length: 31 }, (_, i) => [i + 1, String(i + 1)]), primero: '—' }, valor: dd ? +dd : '' }), mes = campo({ id: 'mes', etiqueta: 'Festividad: mes', tipo: 'select', opciones: { lista: MESES.map((m, i) => [i + 1, m]), primero: '—' }, valor: mm ? +mm : '', revisar: (v) => !!v === !!dia.valor && (!v || dia.valor <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][v - 1]) ? '' : 'Elige un día y un mes que existan' })
-    let imagen = p.id ? (await pedir(db.from('parroquias').select('imagen').eq('id', p.id).single())).imagen : null; const antes = imagen
-    const muestra = h('div', { class: 'muestra-imagen' }), pintar = () => muestra.replaceChildren(imagen ? h('img', { src: imagen, alt: 'Imagen actual' }) : h('span', {}, 'Sin imagen'))
-    const archivo = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'solo-lector', id: 'archivoImagen', onchange: async () => { if (!archivo.files[0]) return; try { imagen = await reducir(archivo.files[0]); pintar() } catch (e) { avisar(e.message, 'error') } archivo.value = '' } }); pintar()
-    const foto = h('div', { class: 'todo-ancho campo-imagen' }, muestra, h('div', {}, h('p', {}, h('strong', {}, 'Imagen del patrono')), h('p', { class: 'campo-ayuda' }, 'Aparece en el inicio y en las constancias.'), h('div', { class: 'grupo-acciones' }, h('label', { class: 'btn donate-btn secundario chico', htmlFor: 'archivoImagen' }, icono('upload'), ' Elegir imagen'), archivo, boton('Quitar', { clase: 'secundario chico', alPulsar: () => { imagen = null; pintar() } }))))
+    const guardadas = p.id ? await pedir(db.from('parroquias').select('*').eq('id', p.id).single()) : {}
+    const foto = campoImagen('imagen', guardadas.imagen, 'Imagen del patrono', 'Aparece en el inicio y en el ícono de la app.', 480, 640)
+    const escudo = campoImagen('imagen_constancia', guardadas.imagen_constancia, 'Imagen para constancias', 'Sale en el encabezado y, muy tenue, de fondo en la página. Si no la pones, el encabezado lleva la del patrono y no hay fondo. Se ve mejor un PNG sin fondo.', 800, 800)
     formulario({ titulo: p.id ? 'Editar parroquia' : 'Agregar parroquia', ic: 'church', secciones: [{ titulo: 'Datos principales', campos: [nombre, tipo, dio, vic, dec, parroco, activo].filter(Boolean) }, { titulo: 'Ubicación y contacto', campos: [T('direccion', 'Dirección', 'map-pin', { ancho: 'todo-ancho' }), muni, depto, T('telefono', 'Teléfono', 'phone', { tipo: 'tel', max: 20 }), T('email', 'Correo', 'envelope', { tipo: 'email', max: 100 }), T('sitio_web', 'Sitio web', 'globe', { tipo: 'url', max: 200, marcador: 'https://', ancho: 'todo-ancho' })] },
-      { titulo: 'Patrono', campos: [T('santo_patrono', 'Santo patrono', 'cross', { max: 200 }), T('fecha_fundacion', 'Fecha de fundación', 'calendar-alt', { tipo: 'date', atributos: { max: hoy() } }), dia, mes, foto] }, { titulo: 'Redes sociales', campos: REDES.map(([k, n]) => campo({ id: `red_${k}`, etiqueta: n, tipo: 'url', marcador: 'https://', max: 250, valor: p.redes?.[k] })) }, { campos: [T('observaciones', 'Observaciones', 'comment', { tipo: 'area', ancho: 'todo-ancho' })] }],
+      { titulo: 'Patrono', campos: [T('santo_patrono', 'Santo patrono', 'cross', { max: 200 }), T('fecha_fundacion', 'Fecha de fundación', 'calendar-alt', { tipo: 'date', atributos: { max: hoy() } }), dia, mes, foto.nodo, escudo.nodo] }, { titulo: 'Redes sociales', campos: REDES.map(([k, n]) => campo({ id: `red_${k}`, etiqueta: n, tipo: 'url', marcador: 'https://', max: 250, valor: p.redes?.[k] })) }, { campos: [T('observaciones', 'Observaciones', 'comment', { tipo: 'area', ancho: 'todo-ancho' })] }],
       guardar: async (v) => {
         v.festividad_patrono = v.dia && v.mes ? `2000-${String(v.mes).padStart(2, '0')}-${String(v.dia).padStart(2, '0')}` : null; delete v.dia; delete v.mes
         v.redes = Object.fromEntries(REDES.map(([k]) => [k, v[`red_${k}`]]).filter(([, u]) => u)); for (const [k] of REDES) delete v[`red_${k}`]
-        if (imagen !== antes) v.imagen = imagen
+        Object.assign(v, foto.cambios, escudo.cambios)
         for (const c of fijos) delete v[c.id]
         if (p.id) { await pedir(db.from('parroquias').update(v).eq('id', p.id).select('id').single()); olvidarCatalogo(); avisar('Parroquia actualizada'); lista.cargar(); return }
         const nueva = await pedir(db.from('parroquias').insert({ ...v, activo: false }).select('id').single())

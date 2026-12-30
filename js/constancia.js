@@ -19,13 +19,14 @@ export function pedirConstancia(tipo, fila, alTerminar) {
   req.control.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click() } })
 }
 
+// La imagen para constancias va en el encabezado y de fondo. Mientras la parroquia no la tenga, el encabezado lleva la del patrono
 async function imagenPNG(parroquia) {
   try {
-    const { imagen } = await pedir(db.from('parroquias').select('imagen').eq('id', parroquia).single())
+    const x = await pedir(db.from('parroquias').select('*').eq('id', parroquia).single()), propia = x.imagen_constancia, imagen = propia || x.imagen
     if (!imagen) return null
     const img = new Image(); img.src = imagen; await img.decode()
-    const alto = Math.min(500, img.naturalHeight), c = document.createElement('canvas'); c.height = alto; c.width = Math.round(img.naturalWidth * alto / img.naturalHeight)
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return { datos: c.toDataURL('image/png'), razon: c.width / c.height }
+    const alto = Math.min(propia ? 800 : 500, img.naturalHeight), c = document.createElement('canvas'); c.height = alto; c.width = Math.round(img.naturalWidth * alto / img.naturalHeight)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return { datos: c.toDataURL('image/png'), razon: c.width / c.height, fondo: !!propia }
   } catch { return null }   // sin imagen la constancia sale igual
 }
 
@@ -35,12 +36,16 @@ export async function generarPDF(tipo, d, archivo, sello) {
   const color = (c) => doc.setTextColor(...c), OSCURO = [60, 36, 16], CAFE = [107, 68, 35], ORO = [201, 184, 154]
   doc.setProperties({ title: `Constancia de ${NOMBRE[tipo]} ${d.numero}`, author: p.nombre, subject: `Constancia de ${NOMBRE[tipo]}` })
   doc.setDrawColor(...ORO); doc.setLineWidth(1.4).rect(36, 36, A - 72, 720); doc.setLineWidth(0.5).rect(41, 41, A - 82, 710)
+  const img = await imagenPNG(p.id)
+  if (img?.fondo) {   // marca de agua: centrada, muy tenue y debajo del texto
+    const ancho = Math.min(390, 430 * img.razon), alto = ancho / img.razon
+    doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.08 })); doc.addImage(img.datos, 'PNG', (A - ancho) / 2, 420 - alto / 2, ancho, alto, 'imagen', 'FAST'); doc.restoreGraphicsState()
+  }
   if (sello) {
     const g = 50 * Math.PI / 180; let tam = 110; doc.setFont('helvetica', 'bold').setFontSize(tam); while (doc.getTextWidth(sello) > 640) doc.setFontSize(tam -= 4)
     const w = doc.getTextWidth(sello); doc.setTextColor(240, 200, 196); doc.text(sello, A / 2 - Math.cos(g) * w / 2 + Math.sin(g) * tam * 0.35, 410 + Math.sin(g) * w / 2 + Math.cos(g) * tam * 0.35, { angle: 50 })
   }
-  const img = await imagenPNG(p.id)
-  if (img) { const alto = 92, ancho = Math.min(alto * img.razon, 80); doc.addImage(img.datos, 'PNG', 60, 56, ancho, ancho / img.razon, undefined, 'FAST') }
+  if (img) { const alto = 92, ancho = Math.min(alto * img.razon, 80); doc.addImage(img.datos, 'PNG', 60, 56, ancho, ancho / img.razon, 'imagen', 'FAST') }
   // Encabezado según la jerarquía de la parroquia
   const centro = (t, y, tam, estilo = 'normal', c = OSCURO, ancho = 350) => { doc.setFont('times', estilo).setFontSize(tam); color(c); const ls = doc.splitTextToSize(t, ancho); doc.text(ls, A / 2, y, { align: 'center' }); return y + ls.length * tam * 1.15 }
   let y = centro(p.arquidiocesis || p.diocesis, 72, 12)
