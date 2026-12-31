@@ -76,7 +76,7 @@ async function formularioLibro(tipo, id, alGuardar) {
     const contrayente = (quien, sexo, etiqueta) => {
       const padre = fijo(`padre_${quien}_id`, `Padre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'male'), madre = fijo(`madre_${quien}_id`, `Madre ${quien === 'esposo' ? 'del esposo' : 'de la esposa'}`, 'female')
       de[quien] = [padre, madre]
-      const c = campoPersona({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, bautizado: true, requerido: true, alElegir: async (f) => {
+      const c = campoPersona({ id: `${quien}_id`, etiqueta, ic: sexo === 'M' ? 'male' : 'female', sexo, completa: true, requerido: true, alElegir: async (f) => {
         padre.valor = madre.valor = ''; padre.ayuda(''); c.ayuda(''); familia[quien] = f ? [f.id] : []
         if (!f) return
         const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,parroquia_id,parroquia_origen_id,parroquia_nombre,padre_id,padre_nombre,padre_documento,madre_id,madre_nombre,madre_documento').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
@@ -99,7 +99,7 @@ async function formularioLibro(tipo, id, alGuardar) {
   } else {
     const ficha = h('div', { class: 'todo-ancho ficha-persona', hidden: true })
     let padres = []
-    const persona = campoPersona({ id: 'feligres_id', etiqueta: L.persona, ic: 'user', bautizado: tipo === 'confirmacion', requerido: true, ancho: 'todo-ancho', alElegir: async (f) => {
+    const persona = campoPersona({ id: 'feligres_id', etiqueta: L.persona, ic: 'user', completa: true, seBautiza: tipo === 'bautismo', requerido: true, ancho: 'todo-ancho', alElegir: async (f) => {
       ficha.hidden = true; padres = []
       if (!f) return
       const [g, s] = await Promise.all([pedir(db.from('v_feligreses').select('id,fecha_nacimiento,padre_id,madre_id,padre_nombre,madre_nombre,parroquia_origen_nombre').eq('id', f.id).single()), pedir(db.rpc('ficha_sacramental', { p_feligres: f.id }))])
